@@ -36,7 +36,7 @@ import { ensureStyles } from './styles';
  * from lists only site owners and members can open.
  */
 export type Section = 'latestTip' | 'featuredPrompts' | 'promptLibrary' | 'fridayTips' |
-  'videos' | 'agents' | 'faq' | 'myFeedback' | 'adoption' | 'agentUsage' | 'programStatus' | 'restrictedNav';
+  'videos' | 'training' | 'agents' | 'faq' | 'myFeedback' | 'adoption' | 'agentUsage' | 'programStatus' | 'restrictedNav';
 
 export interface ICassinAiHubWebPartProps {
   section: Section;
@@ -49,6 +49,7 @@ const SECTIONS: Array<{ key: Section; text: string; list: string }> = [
   { key: 'promptLibrary', text: 'Prompt Library (search and filters)', list: LISTS.prompts },
   { key: 'fridayTips', text: 'All Friday tips', list: LISTS.tips },
   { key: 'videos', text: 'Demo videos', list: LISTS.videos },
+  { key: 'training', text: 'Training materials (by session)', list: LISTS.training },
   { key: 'agents', text: 'Agents & tools', list: LISTS.agents },
   { key: 'faq', text: 'FAQ', list: LISTS.faq },
   { key: 'myFeedback', text: 'My feedback', list: LISTS.feedback },
@@ -149,6 +150,8 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         return this._data.tips().then(R.allTips);
       case 'videos':
         return this._data.videos().then(R.videos);
+      case 'training':
+        return this._data.training().then(rows => R.training(rows, web));
       case 'agents':
         return this._data.agents().then(R.agents);
       case 'faq':

@@ -320,6 +320,30 @@ Set-HubView $L "By app" @("LinkTitle", "VideoLink", "VideoDescription", "SkillLe
     "<GroupBy Collapse=`"FALSE`"><FieldRef Name=`"App`" /></GroupBy><OrderBy><FieldRef Name=`"Title`" /></OrderBy>" -Default
 Set-Formatter $L "VideoLink" $watchBtn
 
+# ---- Training Materials -------------------------------------------------------
+# Presentations, worksheets, handouts and recordings from the firm's AI training sessions,
+# shown on the Training & Videos page grouped by session. Readable by everyone on the site;
+# owners and members add files. Starter files come from content/training.json (added once).
+Write-Step "Training Materials library"
+$L = "TrainingMaterials"
+New-HubList "Training Materials" $L "" "Presentations, worksheets, handouts and recordings from Cassin's AI training sessions. Set the session name on each file; the Training & Videos page groups them by session." "DocumentLibrary"
+Add-HubField    $L "Session" "Training session" "Text"
+Add-ChoiceField $L "MaterialType" "Type" @("Presentation", "Worksheet", "Handout", "Recording", "Other") -Default "Presentation"
+Add-HubField    $L "SessionDate" "Session date" "DateTime" "Format=`"DateOnly`""
+Add-HubField    $L "Presenter" "Presented by" "Text"
+Add-NoteField   $L "MaterialDescription" "What it covers"
+Set-HubView $L "By session" @("DocIcon", "LinkFilename", "MaterialType", "MaterialDescription", "Presenter", "SessionDate") `
+    "<GroupBy Collapse=`"FALSE`"><FieldRef Name=`"Session`" /></GroupBy><OrderBy><FieldRef Name=`"SessionDate`" Ascending=`"FALSE`" /></OrderBy>" -Default
+foreach ($t in (Read-Content "training.json")) {
+    $path = Join-Path $contentDir "training/$($t.File)"
+    if (-not (Test-Path $path)) { Write-Host "  $($t.File): not in content/training, skipped" -ForegroundColor Yellow; continue }
+    if (Find-Object { Get-PnPFile -Url "$siteRel/$L/$($t.File)" -AsListItem }) { continue }
+    $values = @{ Title = $t.Title; Session = $t.Session; MaterialType = $t.MaterialType; Presenter = $t.Presenter; MaterialDescription = $t.Description }
+    if ($t.SessionDate) { $values.SessionDate = $t.SessionDate }
+    Add-PnPFile -Path $path -Folder $L -Values $values | Out-Null
+    Write-Host "  added $($t.File)"
+}
+
 # ---- AI Agents ------------------------------------------------------------
 Write-Step "AI Agents"
 $L = "Lists/AIAgents"
@@ -641,7 +665,7 @@ if ($ShareWithEveryone) {
 # 5. Pages and news
 # ---------------------------------------------------------------------------
 Write-Step "Pages"
-$listUrls = @{ "Prompt Library" = "Lists/PromptLibrary"; "Friday Tips" = "Lists/FridayTips"; "Demo Videos" = "Lists/DemoVideos"
+$listUrls = @{ "Prompt Library" = "Lists/PromptLibrary"; "Friday Tips" = "Lists/FridayTips"; "Demo Videos" = "Lists/DemoVideos"; "Training Materials" = "TrainingMaterials"
                "AI Agents" = "Lists/AIAgents"; "AI FAQ" = "Lists/AIFAQ"; "Hub Feedback" = "Lists/HubFeedback"
                "Client AI Opt-Outs" = "Lists/ClientAIOptOuts" }
 
@@ -675,7 +699,7 @@ function Add-ListPart([string] $Page, [int] $Section, [int] $Column, [int] $Orde
     $list = Get-PnPList -Identity $url
     $view = Get-PnPView -List $url -Identity $Part.View
     Add-PnPPageWebPart -Page $Page -Section $Section -Column $Column -Order $Order -DefaultWebPartType List -WebPartProperties @{
-        isDocumentLibrary = $false; selectedListId = $list.Id.ToString(); listTitle = $list.Title
+        isDocumentLibrary = [bool] $Part.Library; selectedListId = $list.Id.ToString(); listTitle = $list.Title
         selectedListUrl = "$siteRel/$url"; webRelativeListUrl = "/$url"; selectedViewId = $view.Id.ToString()
         hideCommandBar = $false; webpartHeightKey = 4 } | Out-Null
 }
@@ -834,7 +858,7 @@ foreach ($loc in "TopNavigationBar", "QuickLaunch") {
     Add-Nav $loc "Use AI responsibly" "SitePages/Use-AI-Responsibly.aspx" $policy | Out-Null
     Add-Nav $loc "Prompt Library" "SitePages/Prompt-Library.aspx" | Out-Null
     Add-Nav $loc "Friday Tips" "SitePages/Friday-Tips.aspx" | Out-Null
-    Add-Nav $loc "Demo Videos" "SitePages/Demo-Videos.aspx" | Out-Null
+    Add-Nav $loc "Training & Videos" "SitePages/Demo-Videos.aspx" | Out-Null
     Add-Nav $loc "Agents & Tools" "SitePages/Agents-and-Tools.aspx" | Out-Null
     Add-Nav $loc "News" "_layouts/15/news.aspx" | Out-Null
     Add-Nav $loc "Feedback" "SitePages/Feedback.aspx" | Out-Null

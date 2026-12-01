@@ -49,7 +49,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h3>Demo Videos</h3><p>Two-to-five-minute walkthroughs of Copilot in Outlook, Word, Excel, Teams and Copilot Chat.</p><p><a href=\"{{siteUrl}}/SitePages/Demo-Videos.aspx\">Watch videos →</a></p>"
+              "Html": "<h3>Training &amp; Videos</h3><p>Presentations, worksheets and recordings from the firm's AI training, plus short how-to videos for Copilot in Outlook, Word, Excel and Teams.</p><p><a href=\"{{siteUrl}}/SitePages/Demo-Videos.aspx\">Training &amp; videos →</a></p>"
             }
           ]
         ]
@@ -237,7 +237,7 @@
   },
   {
     "Name": "Demo-Videos",
-    "Title": "Demo Videos",
+    "Title": "Training & Videos",
     "Layout": "Article",
     "Sections": [
       {
@@ -247,7 +247,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<p>Short walkthroughs, most under five minutes. Filter by <strong>App</strong> or <strong>Level</strong>. Videos recorded at Cassin (for example a Teams recording of a Working Group demo) are stored in the <a href=\"{{siteUrl}}/Recordings\">Recordings</a> library and listed here.</p>"
+              "Html": "<p>Everything from the firm's AI training in one place: the presentations, worksheets and recordings from each session, then short how-to videos. Open a file in the browser or download it. Site owners add new material to the <a href=\"{{siteUrl}}/TrainingMaterials\">Training Materials</a> library, with the session name, and it appears here.</p>"
             }
           ]
         ]
@@ -257,6 +257,29 @@
         "Emphasis": 0,
         "Columns": [
           [
+            {
+              "Type": "Text",
+              "Html": "<h2>Training sessions</h2>"
+            },
+            {
+              "Type": "Hub",
+              "Section": "training",
+              "List": "Training Materials",
+              "View": "By session",
+              "Library": true
+            }
+          ]
+        ]
+      },
+      {
+        "Template": "OneColumn",
+        "Emphasis": 0,
+        "Columns": [
+          [
+            {
+              "Type": "Text",
+              "Html": "<h2>How-to videos</h2><p>Short walkthroughs, most under five minutes. Videos recorded at Cassin (for example a Teams recording of a Working Group demo) are stored in the <a href=\"{{siteUrl}}/Recordings\">Recordings</a> library and listed here.</p>"
+            },
             {
               "Type": "Hub",
               "Section": "videos",

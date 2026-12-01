@@ -1,4 +1,4 @@
-import type { IAgent, IFaq, IFeedback, IPrompt, ITip, IVideo } from './data';
+import type { IAgent, IFaq, IFeedback, IPrompt, ITip, IVideo, ITrainingFile } from './data';
 
 // HTML for each hub section, ported from the mockup. Everything taken from a list goes
 // through esc(): list items are written by staff (prompts, feedback), so treat them as text.
@@ -167,6 +167,40 @@ export function videos(rows: IVideo[]): string {
     <div class="meta">${v.SkillLevel ? `<span class="chip">${esc(v.SkillLevel)}</span>` : ''}${v.VideoSource ? `<span class="chip n">From ${esc(v.VideoSource)}</span>` : ''}</div>
     <h4>${esc(v.Title)}</h4>${v.VideoDescription ? `<p style="color:var(--muted);font-size:15px">${esc(v.VideoDescription)}</p>` : ''}
     <div class="foot row">${watchBtn(v.VideoLink?.Url, '▶ Watch', false)}</div></article>`).join('')}</div>`).join('');
+}
+
+// Training & Videos: materials from the firm's training sessions, one block per session
+// (newest first), each file with Open (in the browser) and Download.
+const FILE_KINDS: Array<[RegExp, string, string]> = [
+  [/\.(pptx?|potx)$/i, 'PPT', 'Slides'], [/\.pdf$/i, 'PDF', 'PDF'], [/\.(docx?|dotx)$/i, 'DOC', 'Word'],
+  [/\.(xlsx?|csv)$/i, 'XLS', 'Excel'], [/\.(mp4|mov|m4v|webm|wmv|avi)$/i, '▶', 'Video']
+];
+export function training(rows: ITrainingFile[], webUrl: string): string {
+  if (!rows.length) return empty('No training materials yet. Site owners upload presentations, worksheets and recordings to the Training Materials library, with the session name, and they appear here.');
+  const origin = webUrl.replace(/^(https?:\/\/[^/]+).*$/, '$1');
+  const longDate = (d: string): string => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  // Sessions in order of their newest date; ones without a date last.
+  const sessions = groupBy(rows, f => f.Session || 'Other materials');
+  return sessions.map(([name, files]) => {
+    const date = files.map(f => f.SessionDate).filter((d): d is string => !!d).sort().pop();
+    const presenter = files.map(f => f.Presenter).filter(Boolean)[0];
+    const items = files.map(f => {
+      const kind = FILE_KINDS.find(([re]) => re.test(f.FileLeafRef));
+      const isOffice = !!kind && (kind[1] === 'PPT' || kind[1] === 'DOC' || kind[1] === 'XLS');
+      const open = `${origin}${encodeURI(f.FileRef)}${isOffice ? '?web=1' : ''}`;
+      const download = `${webUrl}/_layouts/15/download.aspx?SourceUrl=${encodeURIComponent(f.FileRef)}`;
+      const title = f.Title || f.FileLeafRef.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+      return `<li class="tr-item">
+        <span class="tr-icon${kind && kind[1] === '▶' ? ' vid' : ''}" aria-hidden="true">${kind ? kind[1] : 'FILE'}</span>
+        <div class="tr-body"><a class="tr-title" href="${esc(open)}" target="_blank" rel="noopener">${esc(title)}</a>
+          <div class="meta">${f.MaterialType ? `<span class="chip">${esc(f.MaterialType)}</span>` : ''}<span class="chip n">${kind ? kind[2] : 'File'}</span></div>
+          ${f.MaterialDescription ? `<p>${esc(f.MaterialDescription)}</p>` : ''}</div>
+        <div class="tr-actions"><a class="btn ghost" href="${esc(open)}" target="_blank" rel="noopener">${kind && kind[1] === '▶' ? '▶ Watch' : 'Open'}</a><a class="btn ghost" href="${esc(download)}">Download</a></div></li>`;
+    }).join('');
+    return `<section class="tr-session"><div class="tr-head"><h3>${esc(name)}</h3>
+      <p>${[date ? longDate(date) : '', presenter ? `Presented by ${esc(presenter)}` : '', `${files.length} file${files.length === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</p></div>
+      <ul class="tr-list">${items}</ul></section>`;
+  }).join('');
 }
 
 // Agents & Tools, for the whole firm: what they can use today, then a short "Coming next".

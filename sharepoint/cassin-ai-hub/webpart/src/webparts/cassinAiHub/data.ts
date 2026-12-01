@@ -26,6 +26,12 @@ export interface IAgent {
   Expected?: string;
 }
 export interface IFaq { Id: number; Title: string; Answer: string; Topic: string }
+/** A file in the Training Materials library: a presentation, worksheet or recording. */
+export interface ITrainingFile {
+  Id: number; Title: string | null; FileLeafRef: string; FileRef: string;
+  Session: string | null; MaterialType: string | null; SessionDate: string | null;
+  Presenter: string | null; MaterialDescription: string | null;
+}
 export interface IFeedback {
   Id: number; Title: string; FeedbackType: string; About: string; FeedbackStatus: string;
   Response: string; Created: string;
@@ -55,7 +61,8 @@ export const LISTS = {
   faq: 'Lists/AIFAQ',
   feedback: 'Lists/HubFeedback',
   roadmap: 'Lists/AIRoadmap',
-  waiting: 'Lists/WaitingOnCassin'
+  waiting: 'Lists/WaitingOnCassin',
+  training: 'TrainingMaterials'
 } as const;
 
 // See AdoptionError: restore the prototype so instanceof works under ES5.
@@ -91,6 +98,12 @@ export class HubData {
   public videos(): Promise<IVideo[]> {
     return this._items<IVideo>(LISTS.videos,
       'Id,Title,VideoLink,App,SkillLevel,VideoSource,VideoDescription', '', 'Title');
+  }
+
+  /** Files in the Training Materials library (folders left out), newest session first. */
+  public training(): Promise<ITrainingFile[]> {
+    return this._items<ITrainingFile>(LISTS.training,
+      'Id,Title,FileLeafRef,FileRef,Session,MaterialType,SessionDate,Presenter,MaterialDescription', 'FSObjType eq 0', 'SessionDate desc,FileLeafRef');
   }
 
   public agents(): Promise<IAgent[]> {

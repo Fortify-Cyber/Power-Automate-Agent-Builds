@@ -12,7 +12,7 @@ A SharePoint communication site for Cassin & Cassin's Microsoft 365 Copilot prog
 | **Get Started** | First five minutes, where Copilot lives, how to write a prompt. Menu also has *Use AI responsibly* and *FAQ* | page text |
 | **Prompt Library** | Starter prompts written for commercial real estate lending work plus prompts shared by the team (for example Eric Kaden's agency prompts), grouped by category, with search, category and **Team** filters (Agency team first). Every Friday tip's prompt is included. Staff can **submit** prompts, which wait for approval | `Prompt Library` list (content approval on) |
 | **Friday Tips** | Every tip sent so far (Oct 2–23), newest first, with steps, prompt and video | `Friday Tips` list |
-| **Demo Videos** | Microsoft how-to videos plus anything recorded at Cassin | `Demo Videos` list + `Recordings` library |
+| **Training & Videos** | Materials from the firm's AI training sessions (presentations, worksheets, handouts, recordings), grouped by session with Open and Download, then Microsoft how-to videos and anything recorded at Cassin | `Training Materials` library + `Demo Videos` list + `Recordings` library |
 | **Agents & Tools** | **Use these now** (live agents, with how to start) and a short **Coming next** (in pilot or up next, with rough timing). Proposed agents aren't shown | `AI Agents` list |
 | **News** | SharePoint news for the whole firm: new agents, firm AI announcements and major Microsoft updates relevant to legal work. Pilot and AI Working Group updates belong in the Working Group's own channel | site news (pages in Site Pages) |
 | **AI Policy** menu | Link to the firm's **AI Acceptable Use Policy** (a Word document, address in `content/settings.json`), the client opt-out list, and *Use AI Responsibly* | |
@@ -156,6 +156,7 @@ How it fits together:
 | Approve a submitted prompt | Prompt Library → view **Approve/reject items** → select → **Approve** |
 | Feature a prompt on Home | Edit the prompt and tick **Featured** (Home shows up to six) |
 | Answer feedback | Hub Feedback → set **Status** and **Our response**. The submitter sees both |
+| Add training material | **Training Materials** library (link on the Training & Videos page) → **Upload** the presentation, worksheet or recording, then fill in **Training session** (the same name for every file from one session), **Type**, **Session date**, **Presented by** and **What it covers**. The page groups files by session, newest first. Starter files are in `content/training/` and listed in `content/training.json` (added once) |
 | Add a Cassin video | Upload it to **Recordings**, copy its link, then add a row in Demo Videos with *From = Cassin* |
 | Update an agent's status or champion | AI Agents → edit the row |
 | Post news | Home → News → **+ Add → News post**. For an outside article (for example a Microsoft announcement), **+ Add → News link** and paste the address: no writing needed |
