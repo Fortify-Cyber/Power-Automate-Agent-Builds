@@ -45,7 +45,9 @@ export class AdoptionView {
     const el = this._root?.querySelector<HTMLElement>('.ad');
     if (!this._root || !el) return;
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute('data-ad-f');
-    el.outerHTML = this.html();
+    // Build the new page first: if that fails, the current page stays on screen.
+    const html = this.html();
+    el.outerHTML = html;
     (Object.keys(this._filter) as Array<keyof IFilter>).forEach(k => {
       const f = this._root?.querySelector<HTMLInputElement>(`[data-ad-f="${k}"]`);
       if (f) f.value = this._filter[k];

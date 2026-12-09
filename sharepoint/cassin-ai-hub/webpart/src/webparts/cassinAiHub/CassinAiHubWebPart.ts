@@ -108,7 +108,12 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
           const view = this._adoption, credits = this._adoptionCredits;
           this._adoptionCredits = undefined;
           view.mount(root);
-          if (credits) credits.then(m => { if (this._adoption === view) view.setModel(m); }, () => view.setModel(null));
+          // A problem redrawing with the new credits keeps the page as it is, never blank.
+          const redraw = (m: IAdoption | null): void => {
+            if (this._adoption !== view) return;
+            try { view.setModel(m); } catch (err) { console.error('Cassin AI Hub adoption: could not redraw with the new credits', err); }
+          };
+          if (credits) credits.then(redraw, () => redraw(null));
         }
         if (this._status && root) this._status.mount(root);
         if (this._agents && root) {

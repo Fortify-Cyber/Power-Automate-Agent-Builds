@@ -5,7 +5,7 @@ import {
   buildAdoption, cleanStored, currentRows, makeSnapshot, parseCsv, parseTrend, parseUsage,
   type IAdoption, type IDirectoryUser, type ISnapshot, type IStoredAdoption, type IUsageReport, type ITrendPoint, type Row
 } from './adoptionModel';
-import { parseBalance, parseServiceRecords, parseUserRecords, sumUsers, type ICreditsRaw } from './creditsModel';
+import { parseBalance, parseServiceRecords, parseUserRecords, sumUsers, type ICreditsRaw, type ICreditUser } from './creditsModel';
 
 // Everything the adoption page reads, all inside Cassin's Microsoft 365:
 //  - Microsoft Graph, as the signed-in person: the Copilot usage reports (Reports.Read.All)
@@ -72,6 +72,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 const COST = '/copilot/costManagement';
 const CREDIT_DAYS = 56;      // service usage: this 28 days and the 28 before
 const CREDIT_USER_DAYS = 28; // per person: the last 28 days
+const REFETCH_DAYS = 3;      // the newest days are asked for again: Microsoft can still update them
 /** Completed UTC days, oldest first, ending yesterday. */
 function lastDays(n: number): string[] {
   const out: string[] = [];
@@ -133,7 +134,7 @@ export class AdoptionData {
     if (/[?&]adoptionDebug=1/.test(window.location.search)) {
       console.info('Cassin AI Hub adoption: report fields', model.fields, 'daily prompts in trend:', model.hasDailyPrompts, model);
     }
-    const credits = this._credits().then(async raw => {
+    const credits = this._credits(stored?.credits || null).then(async raw => {
       // A slow or failed read keeps the last good figures rather than replacing them with an error.
       if (raw.error === 'other' && stored?.credits && !stored.credits.error) return null;
       if (canSave) {
@@ -158,41 +159,64 @@ export class AdoptionData {
   }
 
   // Copilot credits. Never throws: a failure is recorded so the Credits tab can explain it.
-  private async _credits(): Promise<ICreditsRaw> {
+  // `saved` is the copy saved earlier: days already in it aren't asked for again.
+  private async _credits(saved: ICreditsRaw | null): Promise<ICreditsRaw> {
     const started = Date.now();
     const empty = (error: ICreditsRaw['error'], detail = ''): ICreditsRaw => ({ days: [], users: [], userDays: 0, balance: null, error, detail: detail.slice(0, 300) });
-    const raw = await withTimeout(this._readCredits(), CREDITS_MS, "Microsoft's Copilot cost reports")
+    const raw = await withTimeout(this._readCredits(saved && !saved.error ? saved : null), CREDITS_MS, "Microsoft's Copilot cost reports")
       .catch(err => empty('other', String((err as Error)?.message || '')));
     console.info(`Cassin AI Hub credits: read in ${Math.round((Date.now() - started) / 1000)} s${raw.error ? ` (${raw.error}: ${raw.detail})` : ''}`);
     return raw;
   }
 
-  private async _readCredits(): Promise<ICreditsRaw> {
+  // Microsoft gives one day per call, so this used to be ~85 calls a visit, and Microsoft
+  // throttles that ("429 Too Many Requests"). Now only days not already saved are asked for
+  // (plus the last few, which Microsoft can still update), at most 3 at a time; when Microsoft
+  // says to slow down the rest wait for the next visit. A day Microsoft didn't answer is left
+  // out, never counted as zero.
+  private async _readCredits(saved: ICreditsRaw | null): Promise<ICreditsRaw> {
     const empty = (error: ICreditsRaw['error'], detail = ''): ICreditsRaw => ({ days: [], users: [], userDays: 0, balance: null, error, detail: detail.slice(0, 300) });
     const days = lastDays(CREDIT_DAYS);
+    const userDays = days.slice(-CREDIT_USER_DAYS);
+    const recent = new Set(days.slice(-REFETCH_DAYS));
+    const svc = new Map<string, Record<string, number>>((saved?.days || []).filter(d => days.indexOf(d.date) >= 0).map(d => [d.date, d.byService]));
+    const usr = new Map<string, ICreditUser[]>((saved?.userByDay || []).filter(d => userDays.indexOf(d.date) >= 0).map(d => [d.date, d.users]));
+    const needSvc = days.filter(d => !svc.has(d) || recent.has(d));
+    const needUsr = userDays.filter(d => !usr.has(d) || recent.has(d));
     const svcUrl = (d: string): string => `${COST}/usageReports/serviceUsageRecords?startDate=${d}&endDate=${nextDay(d)}&$top=100`;
-    let first: Row[];
+    const usrUrl = (d: string): string => `${COST}/usageReports/userUsageRecords?startDate=${d}&endDate=${nextDay(d)}&$top=100`;
+    const throttled = (e: unknown): boolean => /\b429\b|TooManyRequests|throttl/i.test(String((e as Error)?.message || e));
+    // Shared by the calls running at the same time (an object, so each sees the latest values).
+    const st = { stop: false, asked: 0, missed: 0 };
+
+    // One call first (the newest day): if access isn't approved, stop here rather than fail many times.
+    const probe = needSvc[needSvc.length - 1] || days[days.length - 1];
     try {
-      // One call first: if the permission isn't approved, stop here rather than fail 56 times.
-      first = await this._rows(svcUrl(days[days.length - 1]));
-      if (/[?&]adoptionDebug=1/.test(window.location.search)) console.info('Cassin AI Hub credits: service usage for', days[days.length - 1], first);
+      svc.set(probe, parseServiceRecords(await this._rows(svcUrl(probe))));
+      st.asked++;
     } catch (err) {
       const e = err as AdoptionError;
       console.warn('Cassin AI Hub credits: could not read the cost report', e?.message);
-      return empty(e && e.isAdoptionError && (e.kind === 'consent' || e.kind === 'role') ? e.kind : 'other', String(e?.message || '').trim());
+      if (throttled(e) && svc.size) st.stop = true;  // keep the saved days; try the rest next visit
+      else return empty(e && e.isAdoptionError && (e.kind === 'consent' || e.kind === 'role') ? e.kind : 'other', String(e?.message || '').trim());
     }
-    try {
-      const rest = await pool(days.slice(0, -1), 4, d => this._rows(svcUrl(d)).catch(() => [] as Row[]));
-      const byDay = [...rest, first].map((rows, i) => ({ date: days[i], byService: parseServiceRecords(rows) }));
-      const userDays = days.slice(-CREDIT_USER_DAYS);
-      const users = await pool(userDays, 4, d =>
-        this._rows(`${COST}/usageReports/userUsageRecords?startDate=${d}&endDate=${nextDay(d)}&$top=100`).then(parseUserRecords).catch(() => []));
-      const client = await this._client();
-      const balance = await this._get(client, `${COST}/getTenantCreditBalance`, true).then(parseBalance).catch(() => null);
-      return { days: byDay, users: sumUsers(users), userDays: CREDIT_USER_DAYS, balance, error: null };
-    } catch {
-      return empty('other');
-    }
+    const fetch = async (list: string[], url: (d: string) => string, put: (d: string, rows: Row[]) => void): Promise<void> => {
+      await pool(list, 3, async d => {
+        if (st.stop) { st.missed++; return; }
+        try { put(d, await this._rows(url(d))); st.asked++; } catch (e) { st.missed++; if (throttled(e)) st.stop = true; }
+      });
+    };
+    await fetch(needSvc.filter(d => d !== probe), svcUrl, (d, rows) => svc.set(d, parseServiceRecords(rows)));
+    await fetch(needUsr, usrUrl, (d, rows) => usr.set(d, parseUserRecords(rows)));
+    const client = await this._client();
+    const balance = st.stop ? (saved?.balance ?? null)
+      : await this._get(client, `${COST}/getTenantCreditBalance`, true).then(parseBalance).catch(() => saved?.balance ?? null);
+    const userByDay = userDays.filter(d => usr.has(d)).map(d => ({ date: d, users: usr.get(d) as ICreditUser[] }));
+    console.info(`Cassin AI Hub credits: asked Microsoft for ${st.asked} day(s), ${st.missed} left for next time${st.stop ? ' (Microsoft asked to slow down)' : ''}`);
+    return {
+      days: days.filter(d => svc.has(d)).map(d => ({ date: d, byService: svc.get(d) as Record<string, number> })),
+      users: sumUsers(userByDay.map(d => d.users)), userDays: userByDay.length, balance, error: null, userByDay
+    };
   }
 
   // All rows of a beta list endpoint, following paging.

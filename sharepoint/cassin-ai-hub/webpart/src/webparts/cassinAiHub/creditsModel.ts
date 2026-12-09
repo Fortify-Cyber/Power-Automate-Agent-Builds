@@ -19,6 +19,8 @@ export interface ICreditBalance { purchased: number | null; consumed: number | n
 /** What the page reads (and saves for other admins). */
 export interface ICreditsRaw {
   days: ICreditDay[]; users: ICreditUser[]; userDays: number; balance: ICreditBalance | null; error: CreditsError | null;
+  /** Per-person records for each day read, so a later visit only asks Microsoft for new days. */
+  userByDay?: Array<{ date: string; users: ICreditUser[] }>;
   /** Microsoft's own wording when it refused, to pass on to an administrator. */
   detail?: string;
 }
@@ -85,7 +87,11 @@ export function cleanCredits(raw: unknown): ICreditsRaw | null {
   const b = x.balance as ICreditBalance | null | undefined;
   const balance = b ? { purchased: num(b.purchased), consumed: num(b.consumed), remaining: num(b.remaining) } : null;
   const error = x.error === 'consent' || x.error === 'role' || x.error === 'other' ? x.error : null;
-  return { days, users, userDays: Math.min(num(x.userDays) ?? 0, 60), balance, error, detail: str(x.detail).slice(0, 300) };
+  const cleanUser = (u: Partial<ICreditUser> | null | undefined): ICreditUser => ({ userId: str(u?.userId).toLowerCase(), credits: num(u?.credits) ?? 0, sessions: num(u?.sessions) ?? 0, activeDays: Math.min(num(u?.activeDays) ?? 0, 31) });
+  const userByDay = (Array.isArray(x.userByDay) ? x.userByDay : []).filter(d => d && isDate(d.date)).slice(-60).map(d => ({
+    date: d.date, users: (Array.isArray(d.users) ? d.users : []).map(cleanUser).filter(u => /^[0-9a-f-]{36}$/.test(u.userId))
+  }));
+  return { days, users, userDays: Math.min(num(x.userDays) ?? 0, 60), balance, error, detail: str(x.detail).slice(0, 300), userByDay };
 }
 
 // ---- cost -------------------------------------------------------------------
