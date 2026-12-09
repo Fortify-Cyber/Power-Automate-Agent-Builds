@@ -30,12 +30,15 @@ const POLL_MS = 20e3, POLL_FOR_MS = 3 * 60e3;
 const CALL_MS = 45e3;
 const MAX_PAGES = 1000;
 
+/** Builds the page's figures for a date range (the last 28 days when none is given). */
+export type AgentsBuild = (range?: { from: string; to: string }) => IAgentsView;
+
 export interface IAgentsLoad {
-  view: IAgentsView;
+  build: AgentsBuild;
   /** Why this account couldn't refresh the counts (shown, not saved). */
   problem: AdoptionError | null;
   /** The counts after this visit's audit search, when it finishes while the page is open. */
-  refresh?: Promise<{ view: IAgentsView | null; problem: AdoptionError | null }>;
+  refresh?: Promise<{ build: AgentsBuild | null; problem: AdoptionError | null }>;
   savingsUrl: string;
   savingsMissing: boolean;
 }
@@ -61,18 +64,18 @@ export class AgentsData {
     ]);
     const store = stored?.store || emptyStore();
     const savings = savingsRes.v;
-    const view = buildAgents(store, savings, names, credits, SERVICE_AGENTS);
+    const build: AgentsBuild = r => buildAgents(store, savings, names, credits, SERVICE_AGENTS, r);
     const base = { savingsUrl: `${this._webUrl}/${SAVINGS_LIST}`, savingsMissing: savingsRes.missing };
     // Only people who can write the history list (owners, AI Hub Admins) can save new counts.
-    if (!stored?.canWrite) return { view, problem: null, ...base };
+    if (!stored?.canWrite) return { build, problem: null, ...base };
     const refresh = this._refresh(store, stored.itemId, savings, names, savingsRes.missing)
-      .then(s => ({ view: s ? buildAgents(s, savings, names, credits, SERVICE_AGENTS) : null, problem: null }))
+      .then(s => ({ build: s ? ((r?: { from: string; to: string }) => buildAgents(s, savings, names, credits, SERVICE_AGENTS, r)) : null, problem: null }))
       .catch(err => {
         const e = (err as AdoptionError)?.isAdoptionError ? err as AdoptionError : new AdoptionError(String((err as Error)?.message || err), 'other');
         console.warn('Cassin AI Hub agents: could not refresh from the audit log', e.message);
-        return { view: null, problem: e };
+        return { build: null, problem: e };
       });
-    return { view, problem: null, refresh, ...base };
+    return { build, problem: null, refresh, ...base };
   }
 
   // Picks up a finished search, or starts the next one, and waits a few minutes for it while

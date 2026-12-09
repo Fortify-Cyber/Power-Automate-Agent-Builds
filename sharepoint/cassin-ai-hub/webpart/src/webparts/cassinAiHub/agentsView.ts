@@ -1,5 +1,7 @@
 import type { AdoptionError } from './adoptionData';
 import type { IAgentRow, IAgentsView } from './agentsModel';
+import type { AgentsBuild } from './agentsData';
+import { rangeBar, rangeEvent, resolveRange, type RangeKey } from './rangePicker';
 import { esc } from './render';
 import { CREDIT_PRICE, dollars } from './creditsModel';
 
@@ -12,24 +14,43 @@ const n = (v: number): string => Math.round(v).toLocaleString('en-US');
 /** Minutes as hours, e.g. "12.5 h"; under an hour as minutes. */
 const hours = (min: number): string => (min < 60 ? `${n(min)} min` : `${(min / 60).toLocaleString('en-US', { maximumFractionDigits: min < 600 ? 1 : 0 })} h`);
 
-type SortKey = 'runs28' | 'runsAll' | 'saved' | 'name';
+type SortKey = 'runsR' | 'runsAll' | 'saved' | 'name';
+const RANGES: RangeKey[] = ['7', '28', 'mtd', 'lastmonth', 'all', 'custom'];
 
 export class AgentsView {
   private _root: HTMLElement | undefined;
   private _open = new Set<string>();
-  private _sort: { key: SortKey; dir: number } = { key: 'runs28', dir: -1 };
+  private _sort: { key: SortKey; dir: number } = { key: 'runsR', dir: -1 };
+  private _range: { key: RangeKey; from?: string; to?: string } = { key: '28' };
+  private _v: IAgentsView;
   private _searching = false;
 
-  public constructor(private _v: IAgentsView, private _problem: AdoptionError | null,
+  public constructor(private _build: AgentsBuild, private _problem: AdoptionError | null,
                      private readonly _links: { savingsUrl: string; savingsMissing: boolean }, searching: boolean) {
     this._searching = searching;
+    this._v = this._rebuild();
+  }
+
+  /** The figures for the chosen range: the last day counted and the first day bound it. */
+  private _rebuild(): IAgentsView {
+    const all = this._build();
+    if (!all.through) return all;
+    const r = resolveRange(this._range.key, all.through, all.since || all.through, this._range);
+    this._range = { key: r.key, from: r.from, to: r.to };
+    return this._build({ from: r.from, to: r.to });
+  }
+
+  private _rangeLabel(): string {
+    const v = this._v;
+    if (!v.through || !v.range) return 'last 28 days';
+    return resolveRange(this._range.key, v.through, v.since || v.through, this._range).label;
   }
 
   public html(): string {
     return `<div class="ah ag">
       <div class="ah-head"><div class="ah-lock">🔒 Visible to AI Hub Admins only</div></div>
       ${this._status()}
-      ${this._v.rows.length ? this._tiles() + this._table() : this._empty()}
+      ${this._v.rows.length ? this._picker() + this._tiles() + this._table() : this._empty()}
       ${this._note()}
     </div>`;
   }
@@ -39,15 +60,17 @@ export class AgentsView {
   }
 
   /** After this visit's audit search: the new counts (or null: keep what's shown) and any problem. */
-  public update(v: IAgentsView | null, problem: AdoptionError | null): void {
+  public update(build: AgentsBuild | null, problem: AdoptionError | null): void {
     this._searching = false;
-    if (v) this._v = v;
+    if (build) { this._build = build; this._v = this._rebuild(); }
     this._problem = problem;
     this._redraw();
   }
 
   public onClick(e: Event): boolean {
     const t = e.target as HTMLElement;
+    const rg = rangeEvent(e, 'ag');
+    if (rg) { this._setRange(rg); return true; }
     const sort = t.closest<HTMLElement>('[data-ag-sort]');
     if (sort) {
       const key = sort.getAttribute('data-ag-sort') as SortKey;
@@ -61,6 +84,20 @@ export class AgentsView {
       this._redraw(); return true;
     }
     return false;
+  }
+
+  /** Custom dates typed into the picker. */
+  public onInput(e: Event): boolean {
+    const rg = rangeEvent(e, 'ag');
+    if (!rg) return false;
+    this._setRange(rg);
+    return true;
+  }
+
+  private _setRange(rg: { key?: RangeKey; from?: string; to?: string }): void {
+    this._range = { ...this._range, ...rg, key: rg.key || this._range.key };
+    this._v = this._rebuild();
+    this._redraw();
   }
 
   private _redraw(): void {
@@ -100,13 +137,22 @@ export class AgentsView {
     return `<div class="ah-info">No one used a Copilot agent between ${longDate(this._v.since || this._v.through)} and ${longDate(this._v.through)}.</div>`;
   }
 
+  private _picker(): string {
+    const v = this._v;
+    if (!v.through) return '';
+    const since = v.since || v.through;
+    const r = resolveRange(this._range.key, v.through, since, this._range);
+    return `<div class="ag-range">${rangeBar('ag', RANGES, r, since, v.through, 'Since counting began')}
+      <span class="faint">Showing ${this._rangeLabel()}. Counted from ${shortDate(since)} to ${shortDate(v.through)}.</span></div>`;
+  }
+
   private _tiles(): string {
     const v = this._v;
     const tile = (k: string, val: string, sub: string, accent = false): string =>
       `<div class="ah-tile${accent ? ' accent' : ''}"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
     return `<div class="ah-tiles">
-      ${tile('Agent runs, last 28 days', n(v.runs28), `${v.people28} ${v.people28 === 1 ? 'person' : 'people'}, ${v.agents28} agent${v.agents28 === 1 ? '' : 's'}`)}
-      ${tile('Time saved, last 28 days', hours(v.saved28), 'Estimate: runs × minutes per run', true)}
+      ${tile(`Agent runs, ${this._rangeLabel()}`, n(v.runsR), `${v.peopleR} ${v.peopleR === 1 ? 'person' : 'people'}, ${v.agentsR} agent${v.agentsR === 1 ? '' : 's'}`)}
+      ${tile(`Time saved, ${this._rangeLabel()}`, hours(v.savedR), 'Estimate: runs × minutes per run', true)}
       ${tile(`Time saved since ${v.since ? shortDate(v.since) : 'counting began'}`, hours(v.savedAll), `${n(v.runsAll)} runs in all`, true)}
       ${tile('Agents used', String(v.rows.length), v.noMinutes ? `${v.noMinutes} without a time estimate yet` : 'All have a time estimate')}
     </div>`;
@@ -119,7 +165,7 @@ export class AgentsView {
         case 'name': return r.name.toLowerCase();
         case 'runsAll': return r.runsAll;
         case 'saved': return r.savedAll ?? -1;
-        default: return r.runs28;
+        default: return r.runsR;
       }
     };
     const rows = [...v.rows].sort((a, b) => { const x = val(a), y = val(b); return x > y ? this._sort.dir : x < y ? -this._sort.dir : b.runsAll - a.runsAll; });
@@ -131,24 +177,25 @@ export class AgentsView {
       const main = `<tr class="click" data-ag-row="${esc(r.key)}" aria-expanded="${open}">
         <td><span class="caret">${open ? '▾' : '▸'}</span> ${esc(r.name)}</td>
         <td>${r.builtBy ? esc(r.builtBy) : '<span class="faint">Not set</span>'}</td>
-        <td class="n">${n(r.runs28)}</td><td class="n">${r.people28}</td>
+        <td class="n">${n(r.runsR)}</td><td class="n">${r.peopleR}</td>
         <td>${this._spark(r.weekly)}</td>
         <td>${r.lastUsed ? shortDate(r.lastUsed) : '–'}</td>
         <td class="n">${n(r.runsAll)}</td>
         <td class="n">${r.minutes === null ? '<span class="faint">–</span>' : n(r.minutes)}</td>
+        <td class="n">${r.savedR === null ? '<span class="faint">–</span>' : hours(r.savedR)}</td>
         <td class="n">${r.savedAll === null ? '<span class="faint">Add minutes</span>' : `<b>${hours(r.savedAll)}</b>`}</td>
-        ${v.hasCredits ? (r.credits28 === null ? '<td class="n"><span class="faint">–</span></td><td class="n"><span class="faint">–</span></td>'
-          : `<td class="n">${n(r.credits28)}</td><td class="n">${dollars(r.credits28)}</td>`) : ''}</tr>`;
+        ${v.hasCredits ? (r.creditsR === null ? '<td class="n"><span class="faint">–</span></td><td class="n"><span class="faint">–</span></td>'
+          : `<td class="n">${n(r.creditsR)}</td><td class="n">${dollars(r.creditsR)}</td>`) : ''}</tr>`;
       if (!open) return main;
-      const people = r.users.slice(0, 50).map(u => `<li><span>${esc(u.name || u.upn)}</span><span class="faint">${n(u.runs28)} in 28 days · ${n(u.runsAll)} in all</span></li>`).join('');
-      return `${main}<tr class="ag-detail"><td colspan="${v.hasCredits ? 11 : 9}"><div class="ag-people"><b>Who uses it</b> <span class="faint">(${r.users.length})</span><ul>${people}</ul>${r.users.length > 50 ? '<p class="faint">Top 50 shown.</p>' : ''}</div></td></tr>`;
+      const people = r.users.slice(0, 50).map(u => `<li><span>${esc(u.name || u.upn)}</span><span class="faint">${n(u.runsR)} in range · ${n(u.runsAll)} in all</span></li>`).join('');
+      return `${main}<tr class="ag-detail"><td colspan="${v.hasCredits ? 12 : 10}"><div class="ag-people"><b>Who uses it</b> <span class="faint">(${r.users.length})</span><ul>${people}</ul>${r.users.length > 50 ? '<p class="faint">Top 50 shown.</p>' : ''}</div></td></tr>`;
     }).join('');
     return `<div class="ah-panel"><h3>Agents <span class="count">(${v.rows.length})</span></h3>
-      <p class="hint">Each conversation with an agent counts as one run. Select an agent to see who uses it. Time saved is runs × the agent's minutes per run.</p>
+      <p class="hint">Runs, people, time saved and credits are for ${this._rangeLabel()}; the "since" columns are the running totals. Each conversation with an agent counts as one run. Select an agent to see who uses it.${v.hasCredits && v.creditsFrom && v.range && v.range.from < v.creditsFrom ? ` Credits are kept from ${shortDate(v.creditsFrom)}, so earlier days in the range have none.` : ''}</p>
       <div class="scroll"><table class="ag-table"><thead><tr>
-        ${th('name', 'Agent', '')}<th>Built by</th>${th('runs28', 'Runs, 28 days')}<th class="n">People</th><th>Last 8 weeks</th><th>Last used</th>
-        ${th('runsAll', `Runs since ${since}`)}<th class="n">Min per run</th>${th('saved', 'Time saved')}
-        ${v.hasCredits ? `<th class="n" title="Copilot credits, last 28 days">Credits, 28 days</th><th class="n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost, 28 days</th>` : ''}
+        ${th('name', 'Agent', '')}<th>Built by</th>${th('runsR', 'Runs')}<th class="n">People</th><th>8 weeks to ${v.range ? shortDate(v.range.to) : ''}</th><th>Last used</th>
+        ${th('runsAll', `Runs since ${since}`)}<th class="n">Min per run</th><th class="n">Time saved</th>${th('saved', `Time saved since ${since}`)}
+        ${v.hasCredits ? `<th class="n" title="Copilot credits in the range">Credits</th><th class="n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost</th>` : ''}
       </tr></thead><tbody>${body}</tbody></table></div></div>`;
   }
 

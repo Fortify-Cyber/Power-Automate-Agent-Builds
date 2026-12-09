@@ -254,6 +254,9 @@ export interface IPerson {
   credits: number | null; creditDays: number | null;
   /** The stage is higher than Copilot alone gives, because of Cowork / credits use. */
   viaCredits: boolean;
+  /** Active days, prompts and Copilot credits over the last 7, 28, 90 and 180 days (Microsoft's
+   *  per-person report comes only for these windows; credits are kept for 90 days). */
+  byPeriod: Record<string, { days: number | null; prompts: number | null; credits: number | null }>;
   days: number | null; prompts: number | null; last: string | null; apps: Record<string, string>;
   appsRecent: string[]; stage: number | null; move: Move | null;
   status: 'active' | 'never' | 'lapsed';
@@ -272,6 +275,8 @@ export interface IAdoption {
   leftOut: number;
   /** Someone in the list used Copilot credits; `powerCredits` is the credits that count as Power (null: too few users to say). */
   hasCreditPeople: boolean; powerCredits: number | null;
+  /** The periods the People tab can show (days): 28 always, the others when Microsoft reported them. */
+  periods: string[];
   hasDays: boolean; hasPrompts: boolean; hasMoves: boolean; namesHidden: boolean;
   trend: ITrendPoint[]; months: string[]; monthStages: number[][]; nowStages: number[];
   appCounts: Array<{ app: IApp; users: number }>;
@@ -366,6 +371,7 @@ function cleanSnapshot(s: ISnapshot): ISnapshot | null {
 export interface IStoredAdoption {
   v: 1; savedAt: string; usage28: IUsageReport; usage180: IUsageReport | null; trend: ITrendPoint[]; directory: IDirectoryUser[];
   credits?: ICreditsRaw | null;
+  usage7?: IUsageReport | null; usage90?: IUsageReport | null;
 }
 
 const APP_BY_KEY: Record<string, IApp> = {};
@@ -397,12 +403,14 @@ export function cleanStored(raw: unknown): IStoredAdoption | null {
   }).filter((t): t is ITrendPoint => !!t);
   const directory = (Array.isArray(x.directory) ? x.directory : []).map(d => ({ upn: str(d?.upn), name: str(d?.name), title: str(d?.title), id: str(d?.id), ...(d?.enabled === false ? { enabled: false } : {}) }))
     .filter(d => d.upn);
-  return { v: 1, savedAt: str(x.savedAt), usage28, usage180: cleanReport(x.usage180), trend, directory, credits: cleanCredits(x.credits) };
+  return { v: 1, savedAt: str(x.savedAt), usage28, usage180: cleanReport(x.usage180), trend, directory, credits: cleanCredits(x.credits),
+    usage7: cleanReport(x.usage7), usage90: cleanReport(x.usage90) };
 }
 
 export interface IAdoptionInput {
   usage28: IUsageReport; usage180: IUsageReport | null; trend: ITrendPoint[];
   directory: IDirectoryUser[]; snapshots: ISnapshot[]; maxMonths?: number; credits?: ICreditsRaw | null;
+  usage7?: IUsageReport | null; usage90?: IUsageReport | null;
 }
 
 export function buildAdoption(input: IAdoptionInput): IAdoption {
@@ -435,6 +443,21 @@ export function buildAdoption(input: IAdoptionInput): IAdoption {
   const idOf = new Map(directory.filter(d => d.id).map(d => [d.upn.toLowerCase(), String(d.id).toLowerCase()]));
   const powerCredits = topQuarter(Array.from(creditUsers.values()).map(u => u.credits).filter(c => c > 0));
 
+  // The other windows Microsoft reports per person, and credits per person over the same days.
+  const other: Array<[string, IUsageReport | null | undefined]> = [['7', input.usage7], ['90', input.usage90], ['180', usage180]];
+  const byWindow = new Map(other.filter(([, r]) => !!r).map(([k, r]) => [k, new Map((r as IUsageReport).rows.filter(here).map(x => [x.upn.toLowerCase(), x]))]));
+  const userDays = input.credits && !input.credits.error ? [...(input.credits.userByDay || [])].sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const creditsOver = (n: number): Map<string, number> | null => {
+    if (!userDays.length) return null;
+    const last = userDays[userDays.length - 1].date;
+    const from = new Date(Date.parse(last) - (n - 1) * 864e5).toISOString().slice(0, 10);
+    if (userDays[0].date > from && n > 90) return null;
+    const m = new Map<string, number>();
+    userDays.filter(d => d.date >= from).forEach(d => d.users.forEach(x => m.set(x.userId, (m.get(x.userId) || 0) + x.credits)));
+    return m;
+  };
+  const creditWindows: Record<string, Map<string, number> | null> = { '7': creditsOver(7), '28': creditsOver(28), '90': creditsOver(90), '180': null };
+
   const people: IPerson[] = usage28.rows.map(u => {
     const key = u.upn.toLowerCase();
     const d = dir.get(key);
@@ -455,7 +478,18 @@ export function buildAdoption(input: IAdoptionInput): IAdoption {
       stage,
       move: hasMoves ? moveOf(days, d180.get(key) ?? 0, stage ?? undefined) : (status === 'lapsed' ? 'lapsed' : null),
       status,
-      monthly: snaps.map(s => (s.people[key] ? s.people[key][0] : 0))
+      monthly: snaps.map(s => (s.people[key] ? s.people[key][0] : 0)),
+      byPeriod: (() => {
+        const id = idOf.get(key) || '';
+        const cr = (k: string): number | null => { const m = creditWindows[k]; if (!m) return null; const v = m.get(id); return v ? v : null; };
+        const out: IPerson['byPeriod'] = { '28': { days, prompts: usage28.hasPrompts ? (u.prompts ?? 0) : null, credits: usedCredits ? cu!.credits : cr('28') } };
+        byWindow.forEach((rows, k) => {
+          const rep = k === '7' ? input.usage7 : k === '90' ? input.usage90 : usage180;
+          const x = rows.get(key);
+          out[k] = { days: rep?.hasDays ? (x?.days ?? 0) : null, prompts: rep?.hasPrompts ? (x?.prompts ?? 0) : null, credits: cr(k) };
+        });
+        return out;
+      })()
     };
   });
 
@@ -490,6 +524,7 @@ export function buildAdoption(input: IAdoptionInput): IAdoption {
   return {
     refresh, licensed, people, apps: usage28.apps, leftOut: gone.disabled.size + gone.removed.size,
     hasCreditPeople: people.some(p => p.credits !== null), powerCredits,
+    periods: ['7', '28', '90', '180'].filter(k => k === '28' || byWindow.has(k)),
     hasDays: usage28.hasDays, hasPrompts: usage28.hasPrompts, hasMoves, namesHidden,
     trend, months: snaps.map(s => s.month), monthStages, nowStages,
     // Apps nobody used in the window (Loop, Edge, ...) are left out.

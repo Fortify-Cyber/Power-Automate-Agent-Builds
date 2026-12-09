@@ -120,7 +120,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
           const view = this._agents, refresh = this._agentsRefresh;
           this._agentsRefresh = undefined;
           view.mount(root);
-          if (refresh) refresh.then(r => { if (this._agents === view) view.update(r.view, r.problem); }, () => view.update(null, null));
+          if (refresh) refresh.then(r => { if (this._agents === view) view.update(r.build, r.problem); }, () => view.update(null, null));
         }
         const sec = this.properties.section;
         if (root && (sec === 'latestTip' || sec === 'programStatus' || sec === 'adoption' || sec === 'agentUsage')) this._addRestrictedNav(root, sec);
@@ -185,8 +185,8 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
       case 'agentUsage': {
         const web = this.context.pageContext.web;
         return new AgentsData(this.context.msGraphClientFactory, this.context.spHttpClient, web.absoluteUrl, web.serverRelativeUrl)
-          .load().then(({ view, problem, refresh, savingsUrl, savingsMissing }) => {
-            this._agents = new AgentsView(view, problem, { savingsUrl, savingsMissing }, !!refresh);
+          .load().then(({ build, problem, refresh, savingsUrl, savingsMissing }) => {
+            this._agents = new AgentsView(build, problem, { savingsUrl, savingsMissing }, !!refresh);
             this._agentsRefresh = refresh;
             return this._agents.html();
           });
@@ -300,6 +300,8 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
 
   private _onInput(e: Event): void {
     if (this._adoption?.onInput(e)) return;
+    // Dates in the Agent usage range picker: act once, when a date is chosen.
+    if (e.type === 'change' && this._agents?.onInput(e)) return;
     const input = e.target as HTMLInputElement;
     if (!input.hasAttribute('data-search')) return;
     this._filter.q = input.value;

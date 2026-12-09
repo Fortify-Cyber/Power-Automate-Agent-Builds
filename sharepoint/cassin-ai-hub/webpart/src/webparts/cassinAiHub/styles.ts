@@ -184,6 +184,11 @@ export const CSS = `
 .cah .ah .n { text-align:right; font-variant-numeric:tabular-nums; }
 .cah .ah tr.click { cursor:pointer; } .cah .ah tr.click:hover td { background:#F7F9FB; }
 .cah .ag th.sort.on { color:var(--navy); }
+.cah .rg { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.cah .rg .ah-seg { flex-wrap:wrap; }
+.cah .rg-dates { display:inline-flex; gap:10px; align-items:center; font-size:13.5px; color:var(--muted); }
+.cah .rg-dates input { font:inherit; padding:4px 6px; border:1px solid var(--soft-line); }
+.cah .ag-range, .cah .ah-range { display:flex; flex-direction:column; gap:6px; margin:0 0 16px; }
 .cah .ag .caret { display:inline-block; width:12px; color:var(--muted); }
 .cah .ag tr.ag-detail td { background:#F7F9FB; padding:10px 14px 14px 30px; }
 .cah .ag .ag-people ul { list-style:none; margin:8px 0 0; padding:0; columns:2; column-gap:32px; }

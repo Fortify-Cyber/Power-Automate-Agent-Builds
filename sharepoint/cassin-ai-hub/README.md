@@ -120,6 +120,8 @@ Microsoft's data runs 2 to 3 days behind. **Check on first use:** Microsoft hasn
 - The account that refreshes the page (AI Admin) needs billing read access in Microsoft 365; Microsoft's examples name Billing Administrator and Global Reader. If it can't read the reports, only this tab says so.
 - To check what Microsoft returns, open the page with `?adoptionDebug=1` and look in the browser console (F12) for *Cassin AI Hub credits*.
 
+**Date ranges.** Agent usage and the Cowork & credits tab have a date picker: last 7 or 28 days, this month, last month, last 90 days (credits) or since counting began (agents), or custom dates. Both keep day-by-day figures (agents since counting began; credits for the last 90 days, filled in gradually so Microsoft doesn't throttle the page). The People tab has a period picker instead (last 7, 28, 90 or 180 days), because Microsoft gives per-person totals only for those windows; Stage and Change stay on the last 28 days, the window they're defined on.
+
 ### 8b. Turn on the Agent usage page (10 min, once)
 An admin-only page (**AI Working Group → Agent usage (admins)**) showing which Copilot agents people use, how often, who built each one, and a running total of the time they save. It covers every agent: Fortify's (Daily Digest), agents people build themselves, and Microsoft's own (Researcher, Analyst). Apps built in Copilot Studio count too: Microsoft can log them without a name (only an id), so they first appear as *Copilot Studio app (…id)*; rename that row in the Agent Time Savings list to give it its name. Only use in Teams or Microsoft 365 Copilot is logged; Copilot Studio's test pane and demo website aren't.
 

@@ -88,7 +88,7 @@ export function cleanCredits(raw: unknown): ICreditsRaw | null {
   const balance = b ? { purchased: num(b.purchased), consumed: num(b.consumed), remaining: num(b.remaining) } : null;
   const error = x.error === 'consent' || x.error === 'role' || x.error === 'other' ? x.error : null;
   const cleanUser = (u: Partial<ICreditUser> | null | undefined): ICreditUser => ({ userId: str(u?.userId).toLowerCase(), credits: num(u?.credits) ?? 0, sessions: num(u?.sessions) ?? 0, activeDays: Math.min(num(u?.activeDays) ?? 0, 31) });
-  const userByDay = (Array.isArray(x.userByDay) ? x.userByDay : []).filter(d => d && isDate(d.date)).slice(-60).map(d => ({
+  const userByDay = (Array.isArray(x.userByDay) ? x.userByDay : []).filter(d => d && isDate(d.date)).slice(-100).map(d => ({
     date: d.date, users: (Array.isArray(d.users) ? d.users : []).map(cleanUser).filter(u => /^[0-9a-f-]{36}$/.test(u.userId))
   }));
   return { days, users, userDays: Math.min(num(x.userDays) ?? 0, 60), balance, error, detail: str(x.detail).slice(0, 300), userByDay };
@@ -132,6 +132,47 @@ export interface ICreditsView {
   coworkLast28: number; coworkPrev28: number | null; allLast28: number; allPrev28: number | null;
   people: ICreditPerson[]; userDays: number; balance: ICreditBalance | null;
   hasUsage: boolean;
+  /** Per-person credits for each day kept, and who each person is, for any date range. */
+  userByDay: Array<{ date: string; users: ICreditUser[] }>;
+  who: Record<string, { upn: string | null; name: string; role: string }>;
+}
+
+/** What the Cowork & credits tab shows for one date range. */
+export interface ICreditsRange {
+  from: string; to: string; dayCount: number;
+  days: ICreditsView['days'];
+  services: Array<{ id: string; name: string; total: number }>;
+  total: number; cowork: number;
+  /** The same number of days just before the range, when all of them are kept. */
+  prevTotal: number | null; prevCowork: number | null;
+  people: ICreditPerson[];
+  /** Per-person figures cover the whole range (they're kept for fewer days than the totals). */
+  peopleComplete: boolean;
+}
+
+export function creditsInRange(c: ICreditsView, from: string, to: string): ICreditsRange {
+  const days = c.days.filter(d => d.date >= from && d.date <= to);
+  const sum = (ds: ICreditsView['days'], k?: string): number => ds.reduce((t, d) => t + (k ? d.byService[k] || 0 : d.total), 0);
+  const span = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+  const prevTo = new Date(Date.parse(from) - 864e5).toISOString().slice(0, 10);
+  const prevFrom = new Date(Date.parse(from) - span * 864e5).toISOString().slice(0, 10);
+  const prev = c.days.filter(d => d.date >= prevFrom && d.date <= prevTo);
+  const prevKnown = !!c.days.length && c.days[0].date <= prevFrom;
+  const services = c.services.map(sv => ({ id: sv.id, name: sv.name, total: sum(days, sv.id) }));
+  const uDays = c.userByDay.filter(d => d.date >= from && d.date <= to);
+  const users = sumUsers(uDays.map(d => d.users));
+  const total = users.reduce((t, u) => t + u.credits, 0);
+  const people = users.map(u => {
+    const w = c.who[u.userId];
+    return { userId: u.userId, upn: w?.upn || null, name: w?.name || 'Unknown person', role: w?.role || '', credits: u.credits, sessions: u.sessions,
+      share: total ? Math.round(1000 * u.credits / total) / 10 : 0 };
+  }).sort((a, b) => b.credits - a.credits || a.name.localeCompare(b.name));
+  const firstUserDay = c.userByDay.length ? c.userByDay[0].date : null;
+  return {
+    from, to, dayCount: span, days, services, total: sum(days), cowork: sum(days, 'cowork'),
+    prevTotal: prevKnown ? sum(prev) : null, prevCowork: prevKnown ? sum(prev, 'cowork') : null,
+    people, peopleComplete: !!firstUserDay && firstUserDay <= from
+  };
 }
 
 export function buildCredits(raw: ICreditsRaw | null | undefined,
@@ -153,8 +194,15 @@ export function buildCredits(raw: ICreditsRaw | null | undefined,
       share: total ? Math.round(1000 * u.credits / total) / 10 : 0 };
   }).sort((a, b) => b.credits - a.credits || a.name.localeCompare(b.name));
   const allLast28 = sum(last);
+  const userByDay = [...(raw.userByDay || [])].sort((a, b) => a.date.localeCompare(b.date));
+  const who: ICreditsView['who'] = {};
+  userByDay.forEach(d => d.users.forEach(u => {
+    if (who[u.userId]) return;
+    const e = byId.get(u.userId);
+    who[u.userId] = { upn: e?.upn || null, name: e?.name || 'Unknown person', role: e?.title || '' };
+  }));
   return {
-    error: raw.error, detail: raw.detail || '', services, days,
+    error: raw.error, detail: raw.detail || '', services, days, userByDay, who,
     coworkLast28: sum(last, 'cowork'), coworkPrev28: prev.length >= 28 ? sum(prev, 'cowork') : null,
     allLast28, allPrev28: prev.length >= 28 ? sum(prev) : null,
     people, userDays: raw.userDays, balance: raw.balance,

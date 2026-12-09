@@ -169,25 +169,28 @@ export interface ITimeSaving { itemId?: number; name: string; agentId: string; b
 
 export interface IAgentRow {
   key: string; name: string; builtBy: string; minutes: number | null; listed: boolean;
-  runs28: number; people28: number; runsAll: number; peopleAll: number; lastUsed: string | null;
-  /** Minutes saved: last 28 days and since counting began (null without a minutes figure). */
-  saved28: number | null; savedAll: number | null;
-  /** Copilot credits in the same 28 days, for an agent that is itself a credit service
-   *  (Copilot Cowork); null for agents Microsoft's credit reports don't cover. */
-  credits28: number | null;
-  /** Runs per week, oldest first, the last 8 weeks. */
+  /** Runs and people in the chosen date range, and since counting began. */
+  runsR: number; peopleR: number; runsAll: number; peopleAll: number; lastUsed: string | null;
+  /** Minutes saved: in the range and since counting began (null without a minutes figure). */
+  savedR: number | null; savedAll: number | null;
+  /** Copilot credits in the range, for an agent that is itself a credit service (Copilot
+   *  Cowork); null for agents Microsoft's credit reports don't cover. */
+  creditsR: number | null;
+  /** Runs per week, oldest first, the 8 weeks ending with the range. */
   weekly: number[];
-  users: Array<{ upn: string; name: string; runs28: number; runsAll: number }>;
+  users: Array<{ upn: string; name: string; runsR: number; runsAll: number }>;
 }
 
 export interface IAgentsView {
   through: string | null; since: string | null; pending: IAgentStore['pending'];
   /** Earlier counts were thrown away and are being recounted from this day. */
   recountFrom: string | null;
+  /** The days the "range" figures cover (the last 28 days unless another range was chosen). */
+  range: { from: string; to: string } | null;
   rows: IAgentRow[];
-  runs28: number; people28: number; agents28: number; saved28: number; savedAll: number; runsAll: number;
-  /** Whether Microsoft's credit figures were available to the page. */
-  hasCredits: boolean;
+  runsR: number; peopleR: number; agentsR: number; savedR: number; savedAll: number; runsAll: number;
+  /** Whether Microsoft's credit figures were available to the page, and the days they cover. */
+  hasCredits: boolean; creditsFrom: string | null;
   /** Agents with runs but no minutes figure yet. */
   noMinutes: number;
 }
@@ -196,33 +199,35 @@ export interface IAgentsView {
 export type CreditDays = Array<{ date: string; byService: Record<string, number> }>;
 
 export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: Map<string, string>,
-                            credits: CreditDays | null = null, serviceAgents: Record<string, string[]> = {}): IAgentsView {
+                            credits: CreditDays | null = null, serviceAgents: Record<string, string[]> = {},
+                            range?: { from: string; to: string }): IAgentsView {
   const through = store.through;
-  const from28 = through ? addDays(through, -27) : '';
+  const r = through ? (range || { from: addDays(through, -27), to: through }) : null;
+  const inRange = (d: string): boolean => !!r && d >= r.from && d <= r.to;
   const byId = new Map(savings.filter(x => x.agentId).map(x => [x.agentId.toLowerCase(), x]));
   const byName = new Map(savings.map(x => [normName(x.name), x]));
-  const weekStart = (i: number): string => (through ? addDays(through, -7 * (8 - i) + 1) : '');
+  const weekStart = (i: number): string => (r ? addDays(r.to, -7 * (8 - i) + 1) : '');
   const rows = Object.keys(store.agents).map(key => {
     const a = store.agents[key];
     const svById = a.id ? byId.get(a.id.toLowerCase()) : undefined;
     const sv = svById || byName.get(normName(a.name));
-    let runs28 = 0, runsAll = 0;
+    let runsR = 0, runsAll = 0;
     let last: string | null = null;
     const weekly = [0, 0, 0, 0, 0, 0, 0, 0];
-    const users = new Map<string, { runs28: number; runsAll: number }>();
+    const users = new Map<string, { runsR: number; runsAll: number }>();
     Object.keys(store.days).forEach(d => {
       const people = store.days[d][key];
       if (!people) return;
       Object.keys(people).forEach(u => {
         const n = people[u];
-        const t = users.get(u) || { runs28: 0, runsAll: 0 };
+        const t = users.get(u) || { runsR: 0, runsAll: 0 };
         t.runsAll += n; runsAll += n;
-        if (d >= from28) { t.runs28 += n; runs28 += n; }
+        if (inRange(d)) { t.runsR += n; runsR += n; }
         users.set(u, t);
       });
       if (!last || d > last) last = d;
       for (let i = 0; i < 8; i++) {
-        if (d >= weekStart(i) && d < (i === 7 ? addDays(through as string, 1) : weekStart(i + 1))) {
+        if (r && d >= weekStart(i) && d < (i === 7 ? addDays(r.to, 1) : weekStart(i + 1))) {
           weekly[i] += Object.keys(people).reduce((t, u) => t + people[u], 0);
         }
       }
@@ -230,30 +235,31 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
     const minutes = sv && sv.minutes !== null && sv.minutes >= 0 ? sv.minutes : null;
     const service = Object.keys(serviceAgents).find(k => serviceAgents[k].indexOf(normName(a.name)) >= 0 ||
       (!!sv && serviceAgents[k].indexOf(normName(sv.name)) >= 0));
-    const credits28 = service && credits && through
-      ? credits.filter(d => d.date >= from28 && d.date <= through).reduce((t, d) => t + (d.byService[service] || 0), 0)
+    const creditsR = service && credits && r
+      ? credits.filter(d => inRange(d.date)).reduce((t, d) => t + (d.byService[service] || 0), 0)
       : null;
     return {
       // The name an admin gave it in the list wins (for apps Microsoft logs without a name).
       key, name: svById?.name || a.name || sv?.name || key, builtBy: sv?.builtBy || '', minutes, listed: !!sv,
-      runs28, runsAll, lastUsed: last,
-      people28: Array.from(users.values()).filter(u => u.runs28 > 0).length, peopleAll: users.size,
-      saved28: minutes === null ? null : runs28 * minutes, savedAll: minutes === null ? null : runsAll * minutes,
-      credits28,
+      runsR, runsAll, lastUsed: last,
+      peopleR: Array.from(users.values()).filter(u => u.runsR > 0).length, peopleAll: users.size,
+      savedR: minutes === null ? null : runsR * minutes, savedAll: minutes === null ? null : runsAll * minutes,
+      creditsR,
       weekly,
       users: Array.from(users.entries()).map(([upn, u]) => ({ upn, name: names.get(upn) || upn, ...u }))
-        .sort((x, y) => y.runs28 - x.runs28 || y.runsAll - x.runsAll || x.name.localeCompare(y.name))
+        .sort((x, y) => y.runsR - x.runsR || y.runsAll - x.runsAll || x.name.localeCompare(y.name))
     };
-  }).filter(r => r.runsAll > 0)
-    .sort((x, y) => y.runs28 - x.runs28 || y.runsAll - x.runsAll || x.name.localeCompare(y.name));
-  const people28 = new Set<string>();
-  rows.forEach(r => r.users.forEach(u => { if (u.runs28) people28.add(u.upn); }));
+  }).filter(row => row.runsAll > 0)
+    .sort((x, y) => y.runsR - x.runsR || y.runsAll - x.runsAll || x.name.localeCompare(y.name));
+  const peopleR = new Set<string>();
+  rows.forEach(row => row.users.forEach(u => { if (u.runsR) peopleR.add(u.upn); }));
+  const creditDates = (credits || []).map(d => d.date).sort();
   return {
-    through, since: store.since, pending: store.pending, recountFrom: store.recountFrom, rows,
-    runs28: rows.reduce((t, r) => t + r.runs28, 0), runsAll: rows.reduce((t, r) => t + r.runsAll, 0),
-    people28: people28.size, agents28: rows.filter(r => r.runs28 > 0).length,
-    saved28: rows.reduce((t, r) => t + (r.saved28 || 0), 0), savedAll: rows.reduce((t, r) => t + (r.savedAll || 0), 0),
-    noMinutes: rows.filter(r => r.minutes === null).length,
-    hasCredits: !!credits
+    through, since: store.since, pending: store.pending, recountFrom: store.recountFrom, range: r, rows,
+    runsR: rows.reduce((t, row) => t + row.runsR, 0), runsAll: rows.reduce((t, row) => t + row.runsAll, 0),
+    peopleR: peopleR.size, agentsR: rows.filter(row => row.runsR > 0).length,
+    savedR: rows.reduce((t, row) => t + (row.savedR || 0), 0), savedAll: rows.reduce((t, row) => t + (row.savedAll || 0), 0),
+    noMinutes: rows.filter(row => row.minutes === null).length,
+    hasCredits: !!credits, creditsFrom: creditDates[0] || null
   };
 }

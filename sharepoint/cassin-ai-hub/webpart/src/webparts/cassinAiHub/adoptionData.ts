@@ -54,7 +54,10 @@ export interface IAdoptionLoad {
   credits?: Promise<IAdoption | null>;
 }
 
-interface ILive { usage28: IUsageReport; usage180: IUsageReport | null; trend: ITrendPoint[]; directory: IDirectoryUser[]; credits: ICreditsRaw | null }
+interface ILive {
+  usage28: IUsageReport; usage180: IUsageReport | null; trend: ITrendPoint[]; directory: IDirectoryUser[]; credits: ICreditsRaw | null;
+  usage7: IUsageReport | null; usage90: IUsageReport | null;
+}
 
 // Time limits, so a slow or stuck answer from Microsoft can never leave the page on "Loading…".
 const CALL_MS = 45e3;        // one Graph call
@@ -70,8 +73,8 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
 }
 
 const COST = '/copilot/costManagement';
-const CREDIT_DAYS = 56;      // service usage: this 28 days and the 28 before
-const CREDIT_USER_DAYS = 28; // per person: the last 28 days
+const CREDIT_DAYS = 90;      // service usage kept: 90 days, for the date picker
+const CREDIT_USER_DAYS = 90; // per person kept: 90 days (the page's 28-day figures use the last 28)
 const REFETCH_DAYS = 3;      // the newest days are asked for again: Microsoft can still update them
 /** Completed UTC days, oldest first, ending yesterday. */
 function lastDays(n: number): string[] {
@@ -148,14 +151,17 @@ export class AdoptionData {
   }
 
   private async _live(): Promise<ILive> {
-    const [usage28, usage180, trend, directory] = await Promise.all([
+    const [usage28, usage180, trend, directory, usage7, usage90] = await Promise.all([
       this._report(`${REPORTS}/getMicrosoft365CopilotUsageUserDetail(period='D28')`).then(r => parseUsage(r, 28)),
       // Only for "who moved"; the page still works without it.
       this._report(`${REPORTS}/getMicrosoft365CopilotUsageUserDetail(period='D180')`).then(r => parseUsage(r, 180)).catch(() => null),
       this._report(`${REPORTS}/getMicrosoft365CopilotUserCountTrend(period='D180')`).then(parseTrend).catch(() => []),
-      this._directory().catch(() => [] as IDirectoryUser[])
+      this._directory().catch(() => [] as IDirectoryUser[]),
+      // For the People tab's period picker; the page works without them.
+      this._report(`${REPORTS}/getMicrosoft365CopilotUsageUserDetail(period='D7')`).then(r => parseUsage(r, 7)).catch(() => null),
+      this._report(`${REPORTS}/getMicrosoft365CopilotUsageUserDetail(period='D90')`).then(r => parseUsage(r, 90)).catch(() => null)
     ]);
-    return { usage28, usage180, trend, directory, credits: null };
+    return { usage28, usage180, trend, directory, credits: null, usage7, usage90 };
   }
 
   // Copilot credits. Never throws: a failure is recorded so the Credits tab can explain it.
@@ -213,9 +219,11 @@ export class AdoptionData {
       : await this._get(client, `${COST}/getTenantCreditBalance`, true).then(parseBalance).catch(() => saved?.balance ?? null);
     const userByDay = userDays.filter(d => usr.has(d)).map(d => ({ date: d, users: usr.get(d) as ICreditUser[] }));
     console.info(`Cassin AI Hub credits: asked Microsoft for ${st.asked} day(s), ${st.missed} left for next time${st.stop ? ' (Microsoft asked to slow down)' : ''}`);
+    // The 28-day per-person figures (People tab, stages) stay 28 days; all days kept go in userByDay.
+    const last28 = userByDay.filter(d => userDays.slice(-28).indexOf(d.date) >= 0);
     return {
       days: days.filter(d => svc.has(d)).map(d => ({ date: d, byService: svc.get(d) as Record<string, number> })),
-      users: sumUsers(userByDay.map(d => d.users)), userDays: userByDay.length, balance, error: null, userByDay
+      users: sumUsers(last28.map(d => d.users)), userDays: last28.length, balance, error: null, userByDay
     };
   }
 
@@ -271,11 +279,14 @@ export class AdoptionData {
     const fresh = item?.Modified && Date.now() - Date.parse(item.Modified) < 6 * 3600e3;
     if (!force && item && item.RefreshDate === refresh && fresh) return false;
     const wanted = new Set(live.usage28.rows.map(r => r.upn.toLowerCase()));
-    const creditIds = new Set((live.credits?.users || []).map(u => u.userId));
+    const creditIds = new Set((live.credits?.userByDay || []).reduce<string[]>((a, d) => a.concat(d.users.map(u => u.userId)), [])
+      .concat((live.credits?.users || []).map(u => u.userId)));
     const data: IStoredAdoption = {
       v: 1, savedAt: new Date().toISOString(),
       usage28: { ...live.usage28, fields: [] },
       usage180: live.usage180 ? { ...live.usage180, fields: [] } : null,
+      usage7: live.usage7 ? { ...live.usage7, fields: [] } : null,
+      usage90: live.usage90 ? { ...live.usage90, fields: [] } : null,
       trend: live.trend,
       directory: live.directory.filter(d => wanted.has(d.upn.toLowerCase()) || (!!d.id && creditIds.has(d.id))),
       credits: live.credits
