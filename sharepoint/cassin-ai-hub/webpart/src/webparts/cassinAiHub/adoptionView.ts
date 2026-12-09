@@ -42,53 +42,53 @@ export class AdoptionView {
     this._creditsPending = false;
     if (m) this._m = m;
     if (!this._m.credits && this._tab === 'credits') this._tab = 'overview';
-    const el = this._root?.querySelector<HTMLElement>('.ad');
+    const el = this._root?.querySelector<HTMLElement>('.ah');
     if (!this._root || !el) return;
-    const focused = (document.activeElement as HTMLElement | null)?.getAttribute('data-ad-f');
+    const focused = (document.activeElement as HTMLElement | null)?.getAttribute('data-ah-f');
     // Build the new page first: if that fails, the current page stays on screen.
     const html = this.html();
     el.outerHTML = html;
     (Object.keys(this._filter) as Array<keyof IFilter>).forEach(k => {
-      const f = this._root?.querySelector<HTMLInputElement>(`[data-ad-f="${k}"]`);
+      const f = this._root?.querySelector<HTMLInputElement>(`[data-ah-f="${k}"]`);
       if (f) f.value = this._filter[k];
     });
-    if (focused) this._root.querySelector<HTMLElement>(`[data-ad-f="${focused}"]`)?.focus();
+    if (focused) this._root.querySelector<HTMLElement>(`[data-ah-f="${focused}"]`)?.focus();
     this._renderPeople();
     this._drawCharts();
   }
 
   private _tabButtons(): string {
     return TABS.filter(([k]) => k !== 'credits' || !!this._m.credits || this._creditsPending).map(([k, l]) =>
-      `<button type="button" role="tab" data-ad-tab="${k}" aria-selected="${k === this._tab}" class="${k === this._tab ? 'on' : ''}">${l}</button>`).join('');
+      `<button type="button" role="tab" data-ah-tab="${k}" aria-selected="${k === this._tab}" class="${k === this._tab ? 'on' : ''}">${l}</button>`).join('');
   }
 
   private _creditsContent(): string {
     const c = this._m.credits;
     const wait = this._creditsPending
-      ? `<div class="ad-info">${c ? 'Showing the credits saved earlier while the latest are read from Microsoft.' : 'Reading Copilot credits from Microsoft.'} This can take a minute; the other tabs are ready to use.</div>`
+      ? `<div class="ah-info">${c ? 'Showing the credits saved earlier while the latest are read from Microsoft.' : 'Reading Copilot credits from Microsoft.'} This can take a minute; the other tabs are ready to use.</div>`
       : '';
     return wait + (c ? this._creditsTab(c) : '');
   }
 
   public html(): string {
     const m = this._m;
-    return `<div class="ad">
-      <div class="ad-head">
-        <div class="ad-lock">🔒 Visible to AI Hub Admins only</div>
-        <div class="ad-tabs" role="tablist">${this._tabButtons()}</div>
+    return `<div class="ah">
+      <div class="ah-head">
+        <div class="ah-lock">🔒 Visible to AI Hub Admins only</div>
+        <div class="ah-tabs" role="tablist">${this._tabButtons()}</div>
       </div>
-      ${m.namesHidden ? `<div class="ad-warn"><b>Names are hidden in Microsoft's reports.</b> Microsoft 365 is set to conceal user names in usage reports, so people can't be matched to names or job titles. A Global Admin can change this in the Microsoft 365 admin center: <b>Settings → Org settings → Services → Reports</b>, then clear <b>Display concealed user, group, and site names in all reports</b>. Monthly history isn't saved while names are hidden.</div>` : ''}
-      ${this._src.source === 'stored' ? `<div class="ad-info">Microsoft's figures up to ${m.refresh ? longDate(m.refresh) : 'the last saved date'}${this._src.savedAt && /^\d{4}-\d{2}-\d{2}/.test(this._src.savedAt) ? `, saved ${longDate(this._src.savedAt.slice(0, 10))}` : ''}. They're refreshed whenever an account that can read Microsoft's usage reports (such as AI Admin) opens this page.</div>` : ''}
-      <section data-ad-view="overview" ${this._tab === 'overview' ? '' : 'hidden'}>${this._overview()}</section>
-      <section data-ad-view="habits" ${this._tab === 'habits' ? '' : 'hidden'}>${this._habits()}</section>
-      <section data-ad-view="roles" ${this._tab === 'roles' ? '' : 'hidden'}>${this._roles()}</section>
-      <section data-ad-view="people" ${this._tab === 'people' ? '' : 'hidden'}>${this._peopleShell()}</section>
-      <section data-ad-view="credits" ${this._tab === 'credits' ? '' : 'hidden'}>${this._creditsContent()}</section>
-      <p class="ad-note">Source: Microsoft 365 Copilot usage reports and Entra ID (names and job titles) through Microsoft Graph, ${this._src.source === 'live' ? `read as you${this._src.shared ? ' and saved for the other admins' : ''}` : 'as saved for admins'}.
+      ${m.namesHidden ? `<div class="ah-warn"><b>Names are hidden in Microsoft's reports.</b> Microsoft 365 is set to conceal user names in usage reports, so people can't be matched to names or job titles. A Global Admin can change this in the Microsoft 365 admin center: <b>Settings → Org settings → Services → Reports</b>, then clear <b>Display concealed user, group, and site names in all reports</b>. Monthly history isn't saved while names are hidden.</div>` : ''}
+      ${this._src.source === 'stored' ? `<div class="ah-info">Microsoft's figures up to ${m.refresh ? longDate(m.refresh) : 'the last saved date'}${this._src.savedAt && /^\d{4}-\d{2}-\d{2}/.test(this._src.savedAt) ? `, saved ${longDate(this._src.savedAt.slice(0, 10))}` : ''}. They're refreshed whenever an account that can read Microsoft's usage reports (such as AI Admin) opens this page.</div>` : ''}
+      <section data-ah-view="overview" ${this._tab === 'overview' ? '' : 'hidden'}>${this._overview()}</section>
+      <section data-ah-view="habits" ${this._tab === 'habits' ? '' : 'hidden'}>${this._habits()}</section>
+      <section data-ah-view="roles" ${this._tab === 'roles' ? '' : 'hidden'}>${this._roles()}</section>
+      <section data-ah-view="people" ${this._tab === 'people' ? '' : 'hidden'}>${this._peopleShell()}</section>
+      <section data-ah-view="credits" ${this._tab === 'credits' ? '' : 'hidden'}>${this._creditsContent()}</section>
+      <p class="ah-note">Source: Microsoft 365 Copilot usage reports and Entra ID (names and job titles) through Microsoft Graph, ${this._src.source === 'live' ? `read as you${this._src.shared ? ' and saved for the other admins' : ''}` : 'as saved for admins'}.
         ${m.refresh ? `Microsoft's data is up to ${longDate(m.refresh)}.` : ''}
         Monthly history is saved to the admin-only Copilot Adoption History list on this site${this._saved ? ' (this month\'s was just saved)' : ''}.
         Everything stays in Cassin's Microsoft 365. This page counts usage only; it never reads what anyone asks Copilot.</p>
-      <div class="ad-pd" data-ad-drawer hidden><div class="ad-scrim" data-ad-close></div><aside class="ad-drawer" aria-label="Person detail"></aside></div>
+      <div class="ah-pd" data-ah-drawer hidden><div class="ah-scrim" data-ah-close></div><aside class="ah-drawer" aria-label="Person detail"></aside></div>
     </div>`;
   }
 
@@ -107,42 +107,42 @@ export class AdoptionView {
   /** Returns true when the click belonged to the adoption page. */
   public onClick(e: Event): boolean {
     const t = e.target as HTMLElement;
-    const tab = t.closest<HTMLElement>('[data-ad-tab]');
-    if (tab) { this._setTab(tab.getAttribute('data-ad-tab') as Tab); return true; }
-    const smooth = t.closest<HTMLElement>('[data-ad-smooth]');
+    const tab = t.closest<HTMLElement>('[data-ah-tab]');
+    if (tab) { this._setTab(tab.getAttribute('data-ah-tab') as Tab); return true; }
+    const smooth = t.closest<HTMLElement>('[data-ah-smooth]');
     if (smooth) {
-      this._daily = smooth.getAttribute('data-ad-smooth') === 'daily';
-      this._root?.querySelectorAll<HTMLElement>('[data-ad-smooth]').forEach(b => {
-        const on = (b.getAttribute('data-ad-smooth') === 'daily') === this._daily;
+      this._daily = smooth.getAttribute('data-ah-smooth') === 'daily';
+      this._root?.querySelectorAll<HTMLElement>('[data-ah-smooth]').forEach(b => {
+        const on = (b.getAttribute('data-ah-smooth') === 'daily') === this._daily;
         b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
       });
-      this._root?.querySelectorAll<HTMLElement>('[data-ad-smoothnote]').forEach(n => { n.textContent = this._daily ? '(as Microsoft reports it)' : '(7-day average)'; });
+      this._root?.querySelectorAll<HTMLElement>('[data-ah-smoothnote]').forEach(n => { n.textContent = this._daily ? '(as Microsoft reports it)' : '(7-day average)'; });
       this._drawCharts();
       return true;
     }
-    const goto = t.closest<HTMLElement>('[data-ad-goto]');
+    const goto = t.closest<HTMLElement>('[data-ah-goto]');
     if (goto) {
-      this._filter.move = goto.getAttribute('data-ad-goto') || '';
-      const sel = this._root?.querySelector<HTMLSelectElement>('[data-ad-f="move"]');
+      this._filter.move = goto.getAttribute('data-ah-goto') || '';
+      const sel = this._root?.querySelector<HTMLSelectElement>('[data-ah-f="move"]');
       if (sel) sel.value = this._filter.move;
       this._setTab('people'); this._renderPeople(); return true;
     }
-    const person = t.closest<HTMLElement>('[data-ad-person]');
-    if (person) { this._openPerson(Number(person.getAttribute('data-ad-person'))); return true; }
-    if (t.closest('[data-ad-close]')) { this._closePerson(); return true; }
-    const sort = t.closest<HTMLElement>('[data-ad-sort]');
+    const person = t.closest<HTMLElement>('[data-ah-person]');
+    if (person) { this._openPerson(Number(person.getAttribute('data-ah-person'))); return true; }
+    if (t.closest('[data-ah-close]')) { this._closePerson(); return true; }
+    const sort = t.closest<HTMLElement>('[data-ah-sort]');
     if (sort) {
-      const key = sort.getAttribute('data-ad-sort') || 'days';
+      const key = sort.getAttribute('data-ah-sort') || 'days';
       this._sort = { key, dir: this._sort.key === key ? -this._sort.dir : (key === 'name' ? 1 : -1) };
       this._renderPeople(); return true;
     }
-    if (t.closest('[data-ad-more]')) { e.preventDefault(); this._showAll = true; this._renderPeople(); return true; }
+    if (t.closest('[data-ah-more]')) { e.preventDefault(); this._showAll = true; this._renderPeople(); return true; }
     return false;
   }
 
   public onInput(e: Event): boolean {
     const el = e.target as HTMLInputElement;
-    const f = el.getAttribute('data-ad-f') as keyof IFilter | null;
+    const f = el.getAttribute('data-ah-f') as keyof IFilter | null;
     if (!f) return false;
     this._filter[f] = el.value;
     this._showAll = false;
@@ -179,29 +179,29 @@ export class AdoptionView {
       { accent: false, label: 'Recently lapsed', value: String(lapsed.length), sub: 'No activity in 28 days', delta: '' }
     ];
     const rows = (list: IPerson[], cols: (p: IPerson) => string, span: number): string =>
-      list.slice(0, 8).map(p => `<tr class="click" data-ad-person="${this._m.people.indexOf(p)}">${cols(p)}</tr>`).join('') +
+      list.slice(0, 8).map(p => `<tr class="click" data-ah-person="${this._m.people.indexOf(p)}">${cols(p)}</tr>`).join('') +
       (list.length > 8 ? `<tr><td colspan="${span}" class="faint">+ ${list.length - 8} more on the People tab</td></tr>` : '') +
       (list.length ? '' : `<tr><td colspan="${span}" class="faint">No one.</td></tr>`);
-    return `<div class="ad-tiles">${tiles.map(t => `<div class="ad-tile${t.accent ? ' accent' : ''}"><div class="k">${t.label}</div><div class="v">${t.value}</div><div class="s">${t.sub}</div>${t.delta}</div>`).join('')}</div>
-      <div class="ad-grid2">
-        <div class="ad-panel"><h3>Copilot use over time</h3>
-          <p class="hint">People using Copilot each day <span data-ad-smoothnote>(7-day average)</span>, against licensed people.</p>
+    return `<div class="ah-tiles">${tiles.map(t => `<div class="ah-tile${t.accent ? ' accent' : ''}"><div class="k">${t.label}</div><div class="v">${t.value}</div><div class="s">${t.sub}</div>${t.delta}</div>`).join('')}</div>
+      <div class="ah-grid2">
+        <div class="ah-panel"><h3>Copilot use over time</h3>
+          <p class="hint">People using Copilot each day <span data-ah-smoothnote>(7-day average)</span>, against licensed people.</p>
           ${this._smoothSwitch()}
-          <div class="ad-legend"><span><i style="background:#00426C"></i>Active people</span><span><i style="background:#C7D5DF"></i>Licensed</span></div>
-          <div data-ad-chart="trend"></div></div>
-        <div class="ad-panel"><h3>Where people use it</h3><p class="hint">Active users by app, last 28 days.</p>
-          <div class="ad-bars">${m.appCounts.map(a => `<div class="row"><span>${esc(a.app.label)}</span><div class="track"><div class="fill" style="width:${pct(a.users, m.licensed)}%"></div></div><span class="num">${a.users} · ${pct(a.users, m.licensed)}%</span></div>`).join('') || '<p class="faint">No app activity in the report.</p>'}</div></div>
+          <div class="ah-legend"><span><i style="background:#00426C"></i>Active people</span><span><i style="background:#C7D5DF"></i>Licensed</span></div>
+          <div data-ah-chart="trend"></div></div>
+        <div class="ah-panel"><h3>Where people use it</h3><p class="hint">Active users by app, last 28 days.</p>
+          <div class="ah-bars">${m.appCounts.map(a => `<div class="row"><span>${esc(a.app.label)}</span><div class="track"><div class="fill" style="width:${pct(a.users, m.licensed)}%"></div></div><span class="num">${a.users} · ${pct(a.users, m.licensed)}%</span></div>`).join('') || '<p class="faint">No app activity in the report.</p>'}</div></div>
       </div>
-      ${m.promptsNow !== null ? `<div class="ad-panel"><h3>Prompts over time</h3>
-          <p class="hint">${m.hasDailyPrompts ? 'Prompts people sent Copilot each day <span data-ad-smoothnote>(7-day average)</span>. More prompts from the same people means Copilot is becoming part of the work.'
+      ${m.promptsNow !== null ? `<div class="ah-panel"><h3>Prompts over time</h3>
+          <p class="hint">${m.hasDailyPrompts ? 'Prompts people sent Copilot each day <span data-ah-smoothnote>(7-day average)</span>. More prompts from the same people means Copilot is becoming part of the work.'
             : 'Prompts people sent Copilot each month. The first bar is the monthly average over the five months before the last 28 days, from Microsoft\'s 180-day report; each month after launch is added as it\'s saved.'}</p>
           ${m.hasDailyPrompts ? this._smoothSwitch() : ''}
-          <div data-ad-chart="prompts"></div></div>` : ''}
-      <div class="ad-grid2b">
-        <div class="ad-panel"><h3>Not started <span class="count">(${never.length})</span></h3>
+          <div data-ah-chart="prompts"></div></div>` : ''}
+      <div class="ah-grid2b">
+        <div class="ah-panel"><h3>Not started <span class="count">(${never.length})</span></h3>
           <p class="hint">Licensed, but no Copilot activity yet. A quick check-in or the Get Started page usually helps.</p>
           <table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody>${rows(never, p => `<td>${esc(p.name)}</td><td>${esc(p.role)}</td>`, 2)}</tbody></table></div>
-        <div class="ad-panel"><h3>Recently lapsed <span class="count">(${lapsed.length})</span></h3>
+        <div class="ah-panel"><h3>Recently lapsed <span class="count">(${lapsed.length})</span></h3>
           <p class="hint">Used Copilot before, but not in the last 28 days.</p>
           <table><thead><tr><th>Name</th><th>Last used</th><th>Where</th></tr></thead><tbody>${rows(lapsed, p => `<td>${esc(p.name)}</td><td>${p.last ? shortDate(p.last) : ''}</td><td>${esc(this._lastApp(p))}</td>`, 3)}</tbody></table></div>
       </div>`;
@@ -216,7 +216,7 @@ export class AdoptionView {
   private _habits(): string {
     const m = this._m;
     if (!m.hasDays) {
-      return `<div class="ad-warn">Microsoft's Copilot usage report for Cassin doesn't include active days per person yet, so habit stages can't be shown. Microsoft is rolling this out in its updated report; this tab fills in by itself once it arrives. The other tabs work in the meantime.</div>`;
+      return `<div class="ah-warn">Microsoft's Copilot usage report for Cassin doesn't include active days per person yet, so habit stages can't be shown. Microsoft is rolling this out in its updated report; this tab fills in by itself once it arrives. The other tabs work in the meantime.</div>`;
     }
     const first = m.monthStages[0];
     const tiles = STAGES.map((s, i) => {
@@ -226,23 +226,23 @@ export class AdoptionView {
         const d = n - first[i], good = i === 0 ? d < 0 : d > 0;
         delta = `<div class="delta ${d === 0 ? '' : good ? 'up' : 'down'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${Math.abs(d)} since ${monthName(m.months[0])}</div>`;
       }
-      return `<div class="ad-tile stage" style="--c:${s.color}"><div class="k">${s.label}</div><div class="v">${n}</div><div class="s">${s.range} · ${pct(n, m.licensed)}%</div>${delta}</div>`;
+      return `<div class="ah-tile stage" style="--c:${s.color}"><div class="k">${s.label}</div><div class="v">${n}</div><div class="s">${s.range} · ${pct(n, m.licensed)}%</div>${delta}</div>`;
     }).join('');
     const moveCounts = (Object.keys(MOVES) as Move[]).map(k => m.moves[k]);
     const total = moveCounts.reduce((a, b) => a + b, 0);
     const maxMove = Math.max(1, ...moveCounts);
     const moved = m.hasMoves
-      ? `<div class="ad-bars">${(Object.keys(MOVES) as Move[]).map(k => `<div class="row mv-row"><button type="button" class="link mv ${k}" data-ad-goto="${k}">${MOVES[k]}</button><div class="track"><div class="fill" style="width:${100 * m.moves[k] / maxMove}%;background:${MOVE_COLOR[k]}"></div></div><span class="num">${m.moves[k]}</span></div>`).join('')}</div>
+      ? `<div class="ah-bars">${(Object.keys(MOVES) as Move[]).map(k => `<div class="row mv-row"><button type="button" class="link mv ${k}" data-ah-goto="${k}">${MOVES[k]}</button><div class="track"><div class="fill" style="width:${100 * m.moves[k] / maxMove}%;background:${MOVE_COLOR[k]}"></div></div><span class="num">${m.moves[k]}</span></div>`).join('')}</div>
          <p class="hint" style="margin-top:12px">Select a group to see who. ${total ? '' : 'No change to report yet.'}</p>`
       : '<p class="faint">Microsoft\'s 180-day report didn\'t include active days, so changes can\'t be worked out yet.</p>';
-    return `<div class="ad-tiles five">${tiles}</div>
-      <div class="ad-grid2">
-        <div class="ad-panel"><h3>Habit formation by month</h3>
+    return `<div class="ah-tiles five">${tiles}</div>
+      <div class="ah-grid2">
+        <div class="ah-panel"><h3>Habit formation by month</h3>
           <p class="hint">Licensed people by number of days they used Copilot each month.${m.months.length ? '' : ' Each month is saved here as it completes, so this chart grows from launch.'}</p>
-          <div class="ad-legend">${STAGES.map(s => `<span><i style="background:${s.color}"></i>${s.label} <span class="faint">${s.range}</span></span>`).join('')}</div>
-          <div data-ad-chart="monthly"></div>
+          <div class="ah-legend">${STAGES.map(s => `<span><i style="background:${s.color}"></i>${s.label} <span class="faint">${s.range}</span></span>`).join('')}</div>
+          <div data-ah-chart="monthly"></div>
           <p class="hint" style="margin-top:6px">The number on each bar is people at Habitual or Power.</p></div>
-        <div class="ad-panel"><h3>Who moved</h3>
+        <div class="ah-panel"><h3>Who moved</h3>
           <p class="hint">Each person's last 28 days against their monthly average over the five months before, from Microsoft's 180-day report.</p>${moved}</div>
       </div>`;
   }
@@ -267,7 +267,7 @@ export class AdoptionView {
   private _roles(): string {
     const m = this._m;
     const none = m.people.length > 0 && m.people.every(p => !p.role);
-    return `<div class="ad-panel"><h3>By role</h3>
+    return `<div class="ah-panel"><h3>By role</h3>
         <p class="hint">Last 28 days, by job title in Entra ID. Titles held by fewer than 5 people are combined into "Other".</p>
         ${none ? '<p class="faint">No job titles found in Entra ID, or the web part can\'t read them yet (it needs the User.Read.All permission approved).</p>' : this._groupTable(m.roles, true).replace('<th>Name</th>', '<th>Role</th>')}</div>`;
   }
@@ -277,23 +277,23 @@ export class AdoptionView {
     const m = this._m;
     const roles = Array.from(new Set(m.people.map(p => p.role).filter(Boolean))).sort();
     const opt = (v: string, l: string): string => `<option value="${esc(v)}">${esc(l)}</option>`;
-    return `<div class="ad-panel"><h3>People <span class="count" data-ad-count></span></h3>
+    return `<div class="ah-panel"><h3>People <span class="count" data-ah-count></span></h3>
       <p class="hint">Last 28 days. Select a person for their history, apps and a suggested next step.${m.hasCreditPeople ? ` Stage includes Cowork: each day someone used Copilot credits counts as an active day${m.powerCredits !== null ? `, and anyone using ${Math.round(m.powerCredits).toLocaleString('en-US')}+ credits (the top quarter of credit users) counts as Power` : ''}, even with few prompts.` : ''}${m.leftOut ? ` ${m.leftOut} ${m.leftOut === 1 ? 'person who has' : 'people who have'} left (account disabled or removed in Entra ID) ${m.leftOut === 1 ? "isn't" : "aren't"} shown.` : ''}</p>
-      <div class="ad-filters">
-        <input data-ad-f="q" placeholder="Search by name" aria-label="Search by name">
-        <select data-ad-f="role" aria-label="Role">${opt('', 'All roles')}${roles.map(r => opt(r, r)).join('')}</select>
-        ${m.hasDays ? `<select data-ad-f="stage" aria-label="Stage">${opt('', 'All stages')}${STAGES.map((s, i) => opt(String(i), s.label)).join('')}</select>` : ''}
-        <select data-ad-f="move" aria-label="Change">${opt('', 'Any change')}${(Object.keys(MOVES) as Move[]).map(k => opt(k, MOVES[k])).join('')}</select>
+      <div class="ah-filters">
+        <input data-ah-f="q" placeholder="Search by name" aria-label="Search by name">
+        <select data-ah-f="role" aria-label="Role">${opt('', 'All roles')}${roles.map(r => opt(r, r)).join('')}</select>
+        ${m.hasDays ? `<select data-ah-f="stage" aria-label="Stage">${opt('', 'All stages')}${STAGES.map((s, i) => opt(String(i), s.label)).join('')}</select>` : ''}
+        <select data-ah-f="move" aria-label="Change">${opt('', 'Any change')}${(Object.keys(MOVES) as Move[]).map(k => opt(k, MOVES[k])).join('')}</select>
       </div>
       <div class="scroll"><table><thead><tr>
-        <th data-ad-sort="name" class="sort">Name</th><th>Role</th>
-        ${m.hasDays ? `<th data-ad-sort="stage" class="sort">Stage</th><th data-ad-sort="days" class="sort n">${m.hasCreditPeople ? 'Copilot days' : 'Active days'}</th>` : '<th data-ad-sort="last" class="sort">Last used</th>'}
-        ${m.hasPrompts ? '<th data-ad-sort="prompts" class="sort n">Prompts</th>' : ''}
-        ${m.hasCreditPeople ? `<th data-ad-sort="credits" class="sort n" title="Copilot credits, last 28 days: Cowork and the other pay-as-you-go services">Cowork credits</th><th data-ad-sort="credits" class="sort n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost</th>` : ''}
+        <th data-ah-sort="name" class="sort">Name</th><th>Role</th>
+        ${m.hasDays ? `<th data-ah-sort="stage" class="sort">Stage</th><th data-ah-sort="days" class="sort n">${m.hasCreditPeople ? 'Copilot days' : 'Active days'}</th>` : '<th data-ah-sort="last" class="sort">Last used</th>'}
+        ${m.hasPrompts ? '<th data-ah-sort="prompts" class="sort n">Prompts</th>' : ''}
+        ${m.hasCreditPeople ? `<th data-ah-sort="credits" class="sort n" title="Copilot credits, last 28 days: Cowork and the other pay-as-you-go services">Cowork credits</th><th data-ah-sort="credits" class="sort n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost</th>` : ''}
         ${m.months.length && m.hasDays ? `<th>${monthName(m.months[0])} → now</th>` : ''}
-        <th data-ad-sort="move" class="sort">Change</th>
-      </tr></thead><tbody data-ad-rows></tbody></table></div>
-      <p><button type="button" class="btn ghost" data-ad-more hidden></button></p></div>`;
+        <th data-ah-sort="move" class="sort">Change</th>
+      </tr></thead><tbody data-ah-rows></tbody></table></div>
+      <p><button type="button" class="btn ghost" data-ah-more hidden></button></p></div>`;
   }
 
   private _renderPeople(): void {
@@ -317,9 +317,9 @@ export class AdoptionView {
     rows.sort((a, b) => { const x = val(a), y = val(b); return x > y ? this._sort.dir : x < y ? -this._sort.dir : a.name.localeCompare(b.name); });
     const shown = this._showAll ? rows : rows.slice(0, PAGE);
     const cols = 4 + (m.hasPrompts ? 1 : 0) + (m.hasCreditPeople ? 2 : 0) + (m.months.length && m.hasDays ? 1 : 0) + (m.hasDays ? 1 : 0);
-    const tbody = root.querySelector('[data-ad-rows]');
+    const tbody = root.querySelector('[data-ah-rows]');
     if (tbody) {
-      tbody.innerHTML = shown.map(p => `<tr class="click" data-ad-person="${m.people.indexOf(p)}">
+      tbody.innerHTML = shown.map(p => `<tr class="click" data-ah-person="${m.people.indexOf(p)}">
         <td>${esc(p.name)}</td><td>${esc(p.role)}</td>
         ${m.hasDays ? `<td>${this._stage(p.stage)}${p.viaCredits ? this._viaTag(p) : ''}</td><td class="n">${p.days}</td>` : `<td>${p.last ? shortDate(p.last) : '–'}</td>`}
         ${m.hasPrompts ? `<td class="n">${p.prompts}</td>` : ''}
@@ -328,9 +328,9 @@ export class AdoptionView {
         <td>${this._move(p.move)}</td></tr>`).join('') ||
         `<tr><td colspan="${cols}" class="faint">No one matches.</td></tr>`;
     }
-    const count = root.querySelector('[data-ad-count]');
+    const count = root.querySelector('[data-ah-count]');
     if (count) count.textContent = `(${rows.length})`;
-    const more = root.querySelector<HTMLButtonElement>('[data-ad-more]');
+    const more = root.querySelector<HTMLButtonElement>('[data-ah-more]');
     if (more) { more.hidden = this._showAll || rows.length <= PAGE; more.textContent = `Show all ${rows.length}`; }
   }
 
@@ -370,7 +370,7 @@ export class AdoptionView {
 
   private _openPerson(i: number): void {
     const p = this._m.people[i], m = this._m;
-    const pd = this._root?.querySelector<HTMLElement>('[data-ad-drawer]');
+    const pd = this._root?.querySelector<HTMLElement>('[data-ah-drawer]');
     if (!p || !pd) return;
     const vals = m.hasDays ? [...p.monthly, p.days ?? 0] : [];
     const labels = [...m.months.map(monthName), 'Now'];
@@ -391,7 +391,7 @@ export class AdoptionView {
       [String(p.appsRecent.length), 'Apps used (28)']
     ].filter((x): x is string[] => !!x);
     pd.querySelector('aside')!.innerHTML = `
-      <div class="hd"><button type="button" class="x" data-ad-close aria-label="Close">×</button>
+      <div class="hd"><button type="button" class="x" data-ah-close aria-label="Close">×</button>
         <h3>${esc(p.name)}</h3><p>${esc(p.role)}</p>
         <div class="tags">${p.stage !== null ? `<span>${this._stage(p.stage)}${p.viaCredits ? this._viaTag(p) : ''}</span>` : ''}${p.move ? `<span>${this._move(p.move)}</span>` : ''}</div></div>
       <div class="bd">
@@ -406,18 +406,18 @@ export class AdoptionView {
   }
 
   private _closePerson(): void {
-    const pd = this._root?.querySelector<HTMLElement>('[data-ad-drawer]');
+    const pd = this._root?.querySelector<HTMLElement>('[data-ah-drawer]');
     if (pd) pd.hidden = true;
   }
 
   // ---------------------------------------------------------------- tabs and charts
   private _setTab(tab: Tab): void {
     this._tab = tab;
-    this._root?.querySelectorAll<HTMLElement>('[data-ad-tab]').forEach(b => {
-      const on = b.getAttribute('data-ad-tab') === tab;
+    this._root?.querySelectorAll<HTMLElement>('[data-ah-tab]').forEach(b => {
+      const on = b.getAttribute('data-ah-tab') === tab;
       b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on));
     });
-    this._root?.querySelectorAll<HTMLElement>('[data-ad-view]').forEach(v => { v.hidden = v.getAttribute('data-ad-view') !== tab; });
+    this._root?.querySelectorAll<HTMLElement>('[data-ah-view]').forEach(v => { v.hidden = v.getAttribute('data-ah-view') !== tab; });
     this._drawCharts();
   }
 
@@ -429,9 +429,9 @@ export class AdoptionView {
         : c.error === 'role'
         ? "Microsoft didn't share the Copilot cost reports with the account that refreshes this page. It needs billing read access in Microsoft 365 (for example Billing Administrator or Global Reader)."
         : "Microsoft's Copilot cost reports couldn't be read. They're a preview from Microsoft; this tab tries again the next time the page is refreshed by AI Admin.";
-      return `<div class="ad-warn">${why}${c.detail ? `<p class="detail">Microsoft's reply: <code>${esc(c.detail)}</code></p>` : ''}</div>`;
+      return `<div class="ah-warn">${why}${c.detail ? `<p class="detail">Microsoft's reply: <code>${esc(c.detail)}</code></p>` : ''}</div>`;
     }
-    if (!c.hasUsage) return '<div class="ad-info">No Copilot credits used in the last 56 days. Cowork and the other pay-as-you-go Copilot services appear here once they are used.</div>';
+    if (!c.hasUsage) return '<div class="ah-info">No Copilot credits used in the last 56 days. Cowork and the other pay-as-you-go Copilot services appear here once they are used.</div>';
     const n = (v: number): string => Math.round(v).toLocaleString('en-US');
     const delta = (now: number, before: number | null): string => {
       if (before === null) return '';
@@ -441,26 +441,26 @@ export class AdoptionView {
       return `<div class="delta">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}% vs the 28 days before</div>`;
     };
     const tiles = [
-      `<div class="ad-tile accent"><div class="k">Cowork credits, last 28 days</div><div class="v">${n(c.coworkLast28)}</div><div class="s">≈ ${dollars(c.coworkLast28)} · ${c.allLast28 ? Math.round(100 * c.coworkLast28 / c.allLast28) : 0}% of all Copilot credits</div>${delta(c.coworkLast28, c.coworkPrev28)}</div>`,
-      `<div class="ad-tile"><div class="k">All Copilot credits, last 28 days</div><div class="v">${n(c.allLast28)}</div><div class="s">≈ ${dollars(c.allLast28)} · ${c.services.length} service${c.services.length === 1 ? '' : 's'}</div>${delta(c.allLast28, c.allPrev28)}</div>`,
-      `<div class="ad-tile"><div class="k">People using credits</div><div class="v">${c.people.length}</div><div class="s">Last ${c.userDays} days</div></div>`,
+      `<div class="ah-tile accent"><div class="k">Cowork credits, last 28 days</div><div class="v">${n(c.coworkLast28)}</div><div class="s">≈ ${dollars(c.coworkLast28)} · ${c.allLast28 ? Math.round(100 * c.coworkLast28 / c.allLast28) : 0}% of all Copilot credits</div>${delta(c.coworkLast28, c.coworkPrev28)}</div>`,
+      `<div class="ah-tile"><div class="k">All Copilot credits, last 28 days</div><div class="v">${n(c.allLast28)}</div><div class="s">≈ ${dollars(c.allLast28)} · ${c.services.length} service${c.services.length === 1 ? '' : 's'}</div>${delta(c.allLast28, c.allPrev28)}</div>`,
+      `<div class="ah-tile"><div class="k">People using credits</div><div class="v">${c.people.length}</div><div class="s">Last ${c.userDays} days</div></div>`,
       c.balance && c.balance.remaining !== null
-        ? `<div class="ad-tile"><div class="k">Credits remaining</div><div class="v">${n(c.balance.remaining)}</div><div class="s">≈ ${dollars(c.balance.remaining)}${c.balance.purchased !== null ? ` · of ${n(c.balance.purchased)} purchased` : ' · prepaid balance'}</div></div>`
-        : `<div class="ad-tile"><div class="k">Average per day</div><div class="v">${n(c.allLast28 / 28)}</div><div class="s">Credits a day ≈ ${dollars(c.allLast28 / 28)}</div></div>`
+        ? `<div class="ah-tile"><div class="k">Credits remaining</div><div class="v">${n(c.balance.remaining)}</div><div class="s">≈ ${dollars(c.balance.remaining)}${c.balance.purchased !== null ? ` · of ${n(c.balance.purchased)} purchased` : ' · prepaid balance'}</div></div>`
+        : `<div class="ah-tile"><div class="k">Average per day</div><div class="v">${n(c.allLast28 / 28)}</div><div class="s">Credits a day ≈ ${dollars(c.allLast28 / 28)}</div></div>`
     ].join('');
     const people = c.people.slice(0, 25).map(p => {
       const i = p.upn ? this._m.people.findIndex(x => x.upn.toLowerCase() === p.upn!.toLowerCase()) : -1;
-      return `<tr${i >= 0 ? ` class="click" data-ad-person="${i}"` : ''}><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td class="n">${n(p.credits)}</td><td class="n">${dollars(p.credits)}</td><td class="n">${n(p.sessions)}</td><td class="n">${p.share}%</td></tr>`;
+      return `<tr${i >= 0 ? ` class="click" data-ah-person="${i}"` : ''}><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td class="n">${n(p.credits)}</td><td class="n">${dollars(p.credits)}</td><td class="n">${n(p.sessions)}</td><td class="n">${p.share}%</td></tr>`;
     }).join('');
-    return `<div class="ad-tiles">${tiles}</div>
-      <div class="ad-panel"><h3>Copilot credits per day</h3>
+    return `<div class="ah-tiles">${tiles}</div>
+      <div class="ah-panel"><h3>Copilot credits per day</h3>
         <p class="hint">Credits used each day, by service, over the last 8 weeks. Microsoft reports credits, not dollars; costs on this page are credits × $${CREDIT_PRICE.toFixed(2)}.</p>
-        <div class="ad-legend">${c.services.map((sv, i) => `<span><i style="background:${SERVICE_COLORS[i % SERVICE_COLORS.length]}"></i>${esc(sv.name)} <span class="faint">${n(sv.last28)}</span></span>`).join('')}</div>
-        <div data-ad-chart="credits"></div></div>
-      <div class="ad-panel"><h3>Who uses credits <span class="count">(${c.people.length})</span></h3>
+        <div class="ah-legend">${c.services.map((sv, i) => `<span><i style="background:${SERVICE_COLORS[i % SERVICE_COLORS.length]}"></i>${esc(sv.name)} <span class="faint">${n(sv.last28)}</span></span>`).join('')}</div>
+        <div data-ah-chart="credits"></div></div>
+      <div class="ah-panel"><h3>Who uses credits <span class="count">(${c.people.length})</span></h3>
         <p class="hint">Copilot credits per person over the last ${c.userDays} days, all services together.${c.people.length > 25 ? ' Top 25 shown.' : ''}</p>
         ${c.people.length ? `<div class="scroll"><table><thead><tr><th>Name</th><th>Role</th><th class="n">Credits</th><th class="n">Cost</th><th class="n">Sessions</th><th class="n">Share</th></tr></thead><tbody>${people}</tbody></table></div>` : '<p class="faint">No per-person usage reported.</p>'}</div>
-      <p class="ad-note">From Microsoft's Copilot Cost Management reports (a Microsoft preview), read when AI Admin opens this page and saved with the other figures. Costs are estimates: credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price per Copilot credit. Prepaid credit packs can cost less per credit, and Microsoft's invoice is the final word.</p>`;
+      <p class="ah-note">From Microsoft's Copilot Cost Management reports (a Microsoft preview), read when AI Admin opens this page and saved with the other figures. Costs are estimates: credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price per Copilot credit. Prepaid credit packs can cost less per credit, and Microsoft's invoice is the final word.</p>`;
   }
 
   private _personCredits(upn: string): string[] | null {
@@ -494,13 +494,13 @@ export class AdoptionView {
   }
 
   private _drawCharts(): void {
-    const credits = this._root?.querySelector<HTMLElement>('[data-ad-chart="credits"]');
+    const credits = this._root?.querySelector<HTMLElement>('[data-ah-chart="credits"]');
     if (credits && credits.offsetParent) credits.innerHTML = this._creditsSvg(credits.clientWidth || 700);
-    const trend = this._root?.querySelector<HTMLElement>('[data-ad-chart="trend"]');
+    const trend = this._root?.querySelector<HTMLElement>('[data-ah-chart="trend"]');
     if (trend && trend.offsetParent) trend.innerHTML = this._trendSvg(trend.clientWidth || 700);
-    const prompts = this._root?.querySelector<HTMLElement>('[data-ad-chart="prompts"]');
+    const prompts = this._root?.querySelector<HTMLElement>('[data-ah-chart="prompts"]');
     if (prompts && prompts.offsetParent) prompts.innerHTML = this._promptsSvg(prompts.clientWidth || 700);
-    const monthly = this._root?.querySelector<HTMLElement>('[data-ad-chart="monthly"]');
+    const monthly = this._root?.querySelector<HTMLElement>('[data-ah-chart="monthly"]');
     if (monthly && monthly.offsetParent) monthly.innerHTML = this._monthlySvg(monthly.clientWidth || 700);
   }
 
@@ -508,9 +508,9 @@ export class AdoptionView {
   private _smoothSwitch(): string {
     const b = (k: string, label: string): string => {
       const on = (k === 'daily') === this._daily;
-      return `<button type="button" data-ad-smooth="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${label}</button>`;
+      return `<button type="button" data-ah-smooth="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}">${label}</button>`;
     };
-    return `<div class="ad-seg" role="group" aria-label="Show">${b('avg', '7-day average')}${b('daily', 'Daily')}</div>`;
+    return `<div class="ah-seg" role="group" aria-label="Show">${b('avg', '7-day average')}${b('daily', 'Daily')}</div>`;
   }
 
   private _trendSvg(W: number): string {

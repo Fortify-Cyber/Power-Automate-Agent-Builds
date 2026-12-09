@@ -26,8 +26,8 @@ export class AgentsView {
   }
 
   public html(): string {
-    return `<div class="ad ag">
-      <div class="ad-head"><div class="ad-lock">🔒 Visible to AI Hub Admins only</div></div>
+    return `<div class="ah ag">
+      <div class="ah-head"><div class="ah-lock">🔒 Visible to AI Hub Admins only</div></div>
       ${this._status()}
       ${this._v.rows.length ? this._tiles() + this._table() : this._empty()}
       ${this._note()}
@@ -76,35 +76,35 @@ export class AgentsView {
         : this._problem.kind === 'role'
         ? "Your account can't search Microsoft's audit log, so it can't add newer figures. The AI Admin account (or anyone with Purview's Audit Reader role) refreshes them when it opens this page."
         : "Microsoft's audit log couldn't be searched on this visit. The page tries again next time.";
-      out.push(`<div class="ad-warn">${why}${this._problem.message ? `<p class="detail">Microsoft's reply: <code>${esc(this._problem.message.slice(0, 300))}</code></p>` : ''}</div>`);
+      out.push(`<div class="ah-warn">${why}${this._problem.message ? `<p class="detail">Microsoft's reply: <code>${esc(this._problem.message.slice(0, 300))}</code></p>` : ''}</div>`);
     }
     if (this._links.savingsMissing) {
-      out.push('<div class="ad-warn">The Agent Time Savings list isn\'t on this site yet, so time saved and "built by" can\'t be shown. Run the deploy script again to add it.</div>');
+      out.push('<div class="ah-warn">The Agent Time Savings list isn\'t on this site yet, so time saved and "built by" can\'t be shown. Run the deploy script again to add it.</div>');
     }
     const pending = v.pending;
     if (this._searching) {
-      out.push(`<div class="ad-info">Searching Microsoft's audit log for ${pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : 'newer days'}. This can take a few minutes; if it takes longer, the results appear the next time this page is opened.</div>`);
+      out.push(`<div class="ah-info">Searching Microsoft's audit log for ${pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : 'newer days'}. This can take a few minutes; if it takes longer, the results appear the next time this page is opened.</div>`);
     } else if (pending) {
-      out.push(`<div class="ad-info">Microsoft is still searching the audit log for ${shortDate(pending.start)} to ${longDate(pending.end)}. Those days are added the next time this page is opened by an account that can search the audit log (such as AI Admin).</div>`);
+      out.push(`<div class="ah-info">Microsoft is still searching the audit log for ${shortDate(pending.start)} to ${longDate(pending.end)}. Those days are added the next time this page is opened by an account that can search the audit log (such as AI Admin).</div>`);
     }
     return out.join('');
   }
 
   private _empty(): string {
     if (!this._v.through && this._v.recountFrom) {
-      return `<div class="ad-info">Agent use is being recounted from ${longDate(this._v.recountFrom)}, now including apps built in Copilot Studio, with agents Microsoft lists under more than one id combined and conversations it logs twice counted once. The figures appear when Microsoft's audit search finishes: on this visit if it's quick, otherwise the next time an account that can search the audit log (such as AI Admin) opens this page.</div>`;
+      return `<div class="ah-info">Agent use is being recounted from ${longDate(this._v.recountFrom)}, now including apps built in Copilot Studio, with agents Microsoft lists under more than one id combined and conversations it logs twice counted once. The figures appear when Microsoft's audit search finishes: on this visit if it's quick, otherwise the next time an account that can search the audit log (such as AI Admin) opens this page.</div>`;
     }
     if (!this._v.through) {
-      return '<div class="ad-info">No agent use counted yet. The first count covers the last 30 days and starts the first time an account that can search Microsoft\'s audit log (such as AI Admin) opens this page.</div>';
+      return '<div class="ah-info">No agent use counted yet. The first count covers the last 30 days and starts the first time an account that can search Microsoft\'s audit log (such as AI Admin) opens this page.</div>';
     }
-    return `<div class="ad-info">No one used a Copilot agent between ${longDate(this._v.since || this._v.through)} and ${longDate(this._v.through)}.</div>`;
+    return `<div class="ah-info">No one used a Copilot agent between ${longDate(this._v.since || this._v.through)} and ${longDate(this._v.through)}.</div>`;
   }
 
   private _tiles(): string {
     const v = this._v;
     const tile = (k: string, val: string, sub: string, accent = false): string =>
-      `<div class="ad-tile${accent ? ' accent' : ''}"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
-    return `<div class="ad-tiles">
+      `<div class="ah-tile${accent ? ' accent' : ''}"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
+    return `<div class="ah-tiles">
       ${tile('Agent runs, last 28 days', n(v.runs28), `${v.people28} ${v.people28 === 1 ? 'person' : 'people'}, ${v.agents28} agent${v.agents28 === 1 ? '' : 's'}`)}
       ${tile('Time saved, last 28 days', hours(v.saved28), 'Estimate: runs × minutes per run', true)}
       ${tile(`Time saved since ${v.since ? shortDate(v.since) : 'counting began'}`, hours(v.savedAll), `${n(v.runsAll)} runs in all`, true)}
@@ -143,7 +143,7 @@ export class AgentsView {
       const people = r.users.slice(0, 50).map(u => `<li><span>${esc(u.name || u.upn)}</span><span class="faint">${n(u.runs28)} in 28 days · ${n(u.runsAll)} in all</span></li>`).join('');
       return `${main}<tr class="ag-detail"><td colspan="${v.hasCredits ? 11 : 9}"><div class="ag-people"><b>Who uses it</b> <span class="faint">(${r.users.length})</span><ul>${people}</ul>${r.users.length > 50 ? '<p class="faint">Top 50 shown.</p>' : ''}</div></td></tr>`;
     }).join('');
-    return `<div class="ad-panel"><h3>Agents <span class="count">(${v.rows.length})</span></h3>
+    return `<div class="ah-panel"><h3>Agents <span class="count">(${v.rows.length})</span></h3>
       <p class="hint">Each conversation with an agent counts as one run. Select an agent to see who uses it. Time saved is runs × the agent's minutes per run.</p>
       <div class="scroll"><table class="ag-table"><thead><tr>
         ${th('name', 'Agent', '')}<th>Built by</th>${th('runs28', 'Runs, 28 days')}<th class="n">People</th><th>Last 8 weeks</th><th>Last used</th>
@@ -162,7 +162,7 @@ export class AgentsView {
 
   private _note(): string {
     const v = this._v;
-    return `<p class="ad-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. A run counts once the agent answers: Microsoft doesn't record whether an agent's task was finished.
+    return `<p class="ah-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. A run counts once the agent answers: Microsoft doesn't record whether an agent's task was finished.
       Time saved is an estimate: the minutes per run and "built by" come from the admin-only <a href="${esc(this._links.savingsUrl)}">Agent Time Savings list</a>, where you can change them (a change applies to every run counted). Agents seen for the first time are added to that list for you to fill in.
       ${v.hasCredits ? `Credits and cost: Microsoft's credit reports split Copilot credits by service and person, not by agent, so they're shown for agents that are themselves a billed service (Copilot Cowork), from the figures the Copilot adoption page last saved. Agents built in Copilot Studio and Microsoft's included agents don't use these credits; Copilot Studio usage is billed separately. Cost is credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price (an estimate). ` : ''}Everything stays in Cassin's Microsoft 365. This page counts use only; it never reads what anyone asks an agent.</p>`;
   }

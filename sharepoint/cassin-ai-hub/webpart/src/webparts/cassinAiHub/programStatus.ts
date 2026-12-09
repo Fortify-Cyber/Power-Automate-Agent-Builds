@@ -52,12 +52,12 @@ export class ProgramStatusView {
     if (this._canManage) tabs.push(['feedback', `Feedback (${openFeedback})`]);
     const count = (s: string): number => this._items.filter(i => i.RoadmapStage === s).length;
     const unpublished = this._items.filter(i => (i.RoadmapStage === 'Firm rollout' || i.RoadmapStage === 'Live') && !i.PublishedLink?.Url);
-    return `<div class="ad ps">
-      <div class="ad-tiles five">${STAGES.map(s => `<div class="ad-tile stage" style="--c:${STAGE_COLOR[s]}"><div class="k">${s}</div><div class="v">${count(s)}</div></div>`).join('')}</div>
+    return `<div class="ah ps">
+      <div class="ah-tiles five">${STAGES.map(s => `<div class="ah-tile stage" style="--c:${STAGE_COLOR[s]}"><div class="k">${s}</div><div class="v">${count(s)}</div></div>`).join('')}</div>
       ${PARKED.some(s => count(s)) ? `<p class="ps-parked">${PARKED.filter(s => count(s)).map(s => `${s}: <b>${count(s)}</b>`).join(' · ')}</p>` : ''}
-      ${unpublished.length && this._canManage ? `<div class="ad-warn"><b>Ready for the hub?</b> ${unpublished.map(i => esc(i.Title)).join(', ')} ${unpublished.length === 1 ? 'is' : 'are'} at Firm rollout or Live with no <i>Published on hub</i> link. Add ${unpublished.length === 1 ? 'it' : 'them'} to Agents &amp; Tools, the Prompt Library or a tip, then paste that link into the roadmap item.</div>` : ''}
-      <div class="ad-head"><div class="ad-lock">🔒 AI Working Group only</div>
-        <div class="ad-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-ps-tab="${k}" aria-selected="${k === this._tab}" class="${k === this._tab ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      ${unpublished.length && this._canManage ? `<div class="ah-warn"><b>Ready for the hub?</b> ${unpublished.map(i => esc(i.Title)).join(', ')} ${unpublished.length === 1 ? 'is' : 'are'} at Firm rollout or Live with no <i>Published on hub</i> link. Add ${unpublished.length === 1 ? 'it' : 'them'} to Agents &amp; Tools, the Prompt Library or a tip, then paste that link into the roadmap item.</div>` : ''}
+      <div class="ah-head"><div class="ah-lock">🔒 AI Working Group only</div>
+        <div class="ah-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-ps-tab="${k}" aria-selected="${k === this._tab}" class="${k === this._tab ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <section data-ps-view="stage"><div data-ps-roadmap="stage"></div>${this._edit(this._links.roadmap, 'Edit the roadmap')}</section>
       <section data-ps-view="track" hidden><div data-ps-roadmap="track"></div>${this._edit(this._links.roadmap, 'Edit the roadmap')}</section>
       <section data-ps-view="all" hidden><div data-ps-roadmap="all"></div>${this._edit(this._links.roadmap, 'Edit the roadmap')}</section>
@@ -146,7 +146,7 @@ export class ProgramStatusView {
   private _table(): string {
     const rows = [...this._items].sort((a, b) =>
       (TRACKS.indexOf(a.Track) + 10) % 10 - (TRACKS.indexOf(b.Track) + 10) % 10 || a.Title.localeCompare(b.Title));
-    return `<div class="ad-panel"><div class="scroll"><table><thead><tr><th>Item</th><th>Type</th><th>Home</th><th>Track</th><th>Stage</th>
+    return `<div class="ah-panel"><div class="scroll"><table><thead><tr><th>Item</th><th>Type</th><th>Home</th><th>Track</th><th>Stage</th>
       <th>Est. time saved</th><th>Target window</th><th>Confidence</th><th>Champion</th>${this._canManage ? '<th class="n">Open feedback</th>' : ''}<th>Next up</th><th>Notes</th></tr></thead><tbody>
       ${rows.map(i => `<tr><td><b>${esc(i.Title)}</b></td><td>${esc(i.ItemType.join(', '))}</td><td>${esc(i.HomeArea.join(', '))}</td>
         <td>${esc(i.Track)}</td><td>${this._pill(i.RoadmapStage, 'stage st-' + (i.RoadmapStage || '').replace(/[^A-Za-z]/g, ''))}</td><td>${esc(i.TimeSaved)}</td><td>${esc(i.TargetWindow)}</td>
@@ -161,7 +161,7 @@ export class ProgramStatusView {
     const rows = this._waiting.filter(w => this._showDoneWaiting || w.WaitingStatus !== 'Done')
       .sort((a, b) => (a.DueDate || '9999').localeCompare(b.DueDate || '9999') || a.Id - b.Id);
     const done = this._waiting.length - this._waiting.filter(w => w.WaitingStatus !== 'Done').length;
-    el.innerHTML = `<div class="ad-panel"><h3>Waiting on Cassin</h3>
+    el.innerHTML = `<div class="ah-panel"><h3>Waiting on Cassin</h3>
       <p class="hint">What Fortify needs from Cassin to keep the roadmap moving. Give each item an owner and a due date.</p>
       <div class="scroll"><table><thead><tr><th>Item</th><th>Owner</th><th>Roadmap items</th><th>Due</th><th>Status</th><th>Notes</th></tr></thead><tbody>
       ${rows.map(w => {
@@ -180,7 +180,7 @@ export class ProgramStatusView {
     if (!el) return;
     const rows = this._feedback.filter(f => this._showClosedFeedback || isOpenFeedback(f));
     const closed = this._feedback.length - this._feedback.filter(isOpenFeedback).length;
-    el.innerHTML = `<div class="ad-panel"><h3>Feedback</h3>
+    el.innerHTML = `<div class="ah-panel"><h3>Feedback</h3>
       <p class="hint">Everything sent through the hub's Feedback page, newest first. Set Status and <i>Our response</i> in the list; the sender sees both.</p>
       <div class="scroll"><table><thead><tr><th>Summary</th><th>About</th><th>Rating</th><th>Details</th><th>From</th><th>Status</th><th>Sent</th><th>Our response</th></tr></thead><tbody>
       ${rows.map(f => `<tr><td><b>${esc(f.Title)}</b></td><td>${esc(f.About)}</td><td>${esc(f.Rating)}</td>
