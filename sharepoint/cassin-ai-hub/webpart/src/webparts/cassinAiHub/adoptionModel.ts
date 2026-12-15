@@ -15,17 +15,22 @@ export type Move = 'new' | 'ramped_up' | 'steady' | 'cooled' | 'lapsed';
 export const STAGES = [
   { key: 'inactive', label: 'Inactive', range: '0 days', color: '#E1E5EA' },
   { key: 'beginner', label: 'Beginner', range: '1–5 days', color: '#B9D7EE' },
-  { key: 'developing', label: 'Developing', range: '6–10 days', color: '#6FA9D6' },
-  { key: 'habitual', label: 'Habitual', range: '11–15 days', color: '#2A73B0' },
-  { key: 'power', label: 'Power', range: '16+ days', color: '#00426C' }
+  { key: 'developing', label: 'Developing', range: '6–11 days', color: '#6FA9D6' },
+  { key: 'habitual', label: 'Habitual', range: '12–17 days', color: '#2A73B0' },
+  { key: 'power', label: 'Power', range: '18+ days', color: '#00426C' }
 ] as const;
 
 export const MOVES: Record<Move, string> = {
   new: 'New', ramped_up: 'Ramped up', steady: 'Steady', cooled: 'Cooled', lapsed: 'Lapsed'
 };
 
-/** Habit stage from active days in a 28-day window (the bands in Microsoft's ValueLens). */
-export const stageOf = (days: number): number => days <= 0 ? 0 : days <= 5 ? 1 : days <= 10 ? 2 : days <= 15 ? 3 : 4;
+/**
+ * Habit stage from active days in a 28-day window, which holds about 20 working days.
+ * Power is about every working day (18+, allowing a day or two off), Habitual most working
+ * days (12–17), Developing two or three days a week (6–11), Beginner about once a week (1–5).
+ * Cassin's own bands (Dec 2026); they replaced Microsoft's ValueLens bands (16+ / 11–15 / 6–10).
+ */
+export const stageOf = (days: number): number => days <= 0 ? 0 : days <= 5 ? 1 : days <= 11 ? 2 : days <= 17 ? 3 : 4;
 
 /** Roles smaller than this are combined into "Other" to keep the table readable. */
 export const MIN_GROUP = 5;

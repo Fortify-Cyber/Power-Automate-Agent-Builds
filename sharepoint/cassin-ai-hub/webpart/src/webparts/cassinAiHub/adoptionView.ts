@@ -399,7 +399,7 @@ export class AdoptionView {
     if (p.status === 'never') return 'Hasn\'t tried Copilot yet. Send the Get Started page, or offer 15 minutes with someone from the AI Working Group.';
     if (p.status === 'lapsed') return `Last used ${p.last ? shortDate(p.last) : 'a while ago'}. A quick check-in often finds a blocker. Share this week's Friday Tip as a reason to try it again.`;
     if (p.stage === 4 && p.viaCredits) return 'A heavy Cowork user, even if they rarely prompt Copilot directly. A good person to show the AI Working Group how they use Cowork.';
-    if (p.stage === 4) return 'Uses Copilot most working days. A good candidate to share prompts in the Prompt Library or join the AI Working Group.';
+    if (p.stage === 4) return 'Uses Copilot just about every working day. A good candidate to share prompts in the Prompt Library or join the AI Working Group.';
     if (has('word') && !used('word')) return 'Not using Copilot in Word yet. Point them to the drafting and summarizing prompts in the Prompt Library.';
     if (has('outlook') && !used('outlook')) return 'Not using Copilot in Outlook yet. Summarizing long threads is the quickest win for most people at the firm.';
     if (p.move === 'cooled') return 'Using it less than before. Worth asking what changed; a Demo Video for their practice area may help.';
