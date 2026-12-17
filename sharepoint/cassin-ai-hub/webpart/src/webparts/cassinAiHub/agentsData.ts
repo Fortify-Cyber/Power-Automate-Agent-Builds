@@ -4,7 +4,7 @@ import { SPHttpClient as Http } from '@microsoft/sp-http';
 import { AdoptionData, AdoptionError, HISTORY_LIST, withTimeout } from './adoptionData';
 import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
-import { buildStandings, parseQuarter, type IHubAgent } from './incentivesModel';
+import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
   addDays, buildAgents, cleanStore, emptyStore, firmDay, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
   type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
@@ -29,7 +29,7 @@ export const SAVINGS_LIST = 'Lists/AgentTimeSavings';
 /** The AI incentive program: settings, and the standings the home page shows. Everyone at the
  *  firm can read it; owners and AI Hub Admins write it. */
 export const INCENTIVE_LIST = LISTS.incentives;
-const PROGRAM_START = '2026-12-01';
+const PROGRAM_START = '2027-01-01';
 const ITEM = 'agents';
 const FILE = 'agents.json';
 const FIRST_DAYS = 30;     // the first search covers the last 30 days
@@ -297,13 +297,13 @@ export class AgentsData {
       .catch(err => console.warn('Cassin AI Hub incentives: standings not saved', err));
   }
 
-  // AI Agents list: who built each agent, when the AI Committee listed it, top agent quarters.
+  // AI Agents list: who built each agent and when the AI Committee listed it.
   private async _hubAgents(): Promise<IHubAgent[]> {
-    const select = 'Title,MicrosoftName,ListedOn,TopAgentQuarter,Builder/EMail,Builder/Title,Builder/Name';
+    const select = 'Title,MicrosoftName,ListedOn,Builder/EMail,Builder/Title,Builder/Name';
     const res = await this._http.get(`${this._listApi('Lists/AIAgents')}/items?$select=${select}&$expand=Builder&$top=500`, Http.configurations.v1,
       { headers: { Accept: 'application/json;odata=nometadata' } });
     if (!res.ok) throw new Error(`AI Agents list: ${res.status} (run the deploy script to add the incentive columns)`);
-    type Row = { Title?: string; MicrosoftName?: string | null; ListedOn?: string | null; TopAgentQuarter?: string | null; Builder?: { EMail?: string; Title?: string; Name?: string } | null };
+    type Row = { Title?: string; MicrosoftName?: string | null; ListedOn?: string | null; Builder?: { EMail?: string; Title?: string; Name?: string } | null };
     const body = await res.json() as { value: Row[] };
     return body.value.map(r => {
       // The account name ends with the sign-in name (the UPN), which is what the audit log uses.
@@ -312,8 +312,7 @@ export class AgentsData {
         title: String(r.Title || ''), msName: String(r.MicrosoftName || ''),
         builderUpn: (login.indexOf('@') > 0 ? login : String(r.Builder?.EMail || '')).toLowerCase(),
         builderName: String(r.Builder?.Title || ''),
-        listedOn: r.ListedOn ? firmDay(r.ListedOn) : null,
-        topQuarters: String(r.TopAgentQuarter || '').split(/[,;\n]/).map(q => parseQuarter(q)).filter((q): q is string => !!q)
+        listedOn: r.ListedOn ? firmDay(r.ListedOn) : null
       };
     }).filter(a => a.title);
   }

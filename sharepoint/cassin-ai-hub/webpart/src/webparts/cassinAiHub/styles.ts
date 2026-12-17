@@ -58,6 +58,11 @@ export const CSS = `
 .cah .inc-badge { white-space:nowrap; }
 .cah .inc-run { margin-top:18px; }
 .cah .inc-run li { padding:8px 0; border-bottom:1px solid var(--line); }
+.cah .inc-run ol.inc-race { list-style:none; margin:0 0 16px; padding:0; }
+.cah .inc-race .inc-rank { color:var(--muted); min-width:18px; }
+.cah .inc-race li { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; }
+.cah .inc-race .inc-runs { margin-left:auto; font-weight:600; color:var(--navy); white-space:nowrap; }
+.cah .inc-run h3 + p { margin-top:2px; }
 .cah .inc-rules { margin-top:16px; background:var(--soft); padding:10px 16px; }
 .cah .inc-rules summary { cursor:pointer; font-weight:600; color:var(--navy); }
 .cah .inc-rules li { margin:6px 0; font-size:14.5px; }

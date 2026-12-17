@@ -17,6 +17,9 @@
   {
     "Title": "Can Copilot find my comments from prior deals with the same opposing counsel?",
     "Topic": "Getting better results",
-    "Answer": "Yes, for comments that went by email: use Find my prior comments with the same opposing counsel in the Prompt Library. Copilot doesn't search NetDocs, so for redlines saved there, download a few and use Compare my comments across prior redlines."
+    "Answer": "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions, so it finds only documents you can open.",
+    "Was": {
+      "Answer": "Yes, for comments that went by email: use Find my prior comments with the same opposing counsel in the Prompt Library. Copilot doesn't search NetDocs, so for redlines saved there, download a few and use Compare my comments across prior redlines."
+    }
   }
 ]

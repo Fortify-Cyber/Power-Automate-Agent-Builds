@@ -7,13 +7,13 @@ const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 
 // The AI incentive program on the hub's home page: the signed-in person's standing (with their
 // own dollar amounts), a leaderboard of awards for everyone (no dollar amounts, by the firm's
-// choice), the agents still in their 60-day colleague-adoption window, and the rules.
+// choice), the top agent race this quarter, agents still collecting colleagues, and the rules.
 
 const longDate = (d: string): string => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const shortDate = (d: string): string => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const monthName = (m: string): string => new Date(`${m}-15T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
 const money = (v: number): string => `$${v.toLocaleString('en-US')}`;
-const daysBetween = (a: string, b: string): number => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const runsText = (n: number): string => `${n.toLocaleString('en-US')} run${n === 1 ? '' : 's'}`;
 const nextMonthName = (m: string): string => { const [y, mo] = m.split('-').map(Number); return monthName(`${mo === 12 ? y + 1 : y}-${pad2(mo === 12 ? 1 : mo + 1)}`); };
 
 const rank = (u: IUsageBoard): IUsageBoard['people'] => [...u.people].sort((a, b) =>
@@ -33,7 +33,7 @@ export function incentives(s: IStandings | null, u: IUsageBoard | null, me: stri
     </div>
     ${s ? `<div class="inc-card inc-awardboard">${board(s, mine)}</div>${running(s, today)}`
       : '<p class="inc-muted inc-wait">Award standings (power-user months, agents listed, colleague adoptions) appear here after the next weekly update.</p>'}
-    ${rules(s)}
+    ${rules(s, today)}
   </section>`;
 }
 
@@ -80,7 +80,9 @@ function standing(s: IStandings, p: IStandingPerson | null, today: string): stri
   }
   const m = p.month, month = monthName(s.month);
   let progress = '';
-  if (m && m.required > 0) {
+  if (today < s.programStart) {
+    progress = `<p class="inc-muted">The program starts ${longDate(s.programStart)}, so ${monthName(s.programStart.slice(0, 7))} is the first month that counts. Use Copilot every working day that month.</p>`;
+  } else if (m && m.required > 0) {
     const pct = Math.round(100 * m.used / m.required);
     const status = m.missed === 0
       ? `<b class="inc-ok">On track.</b> You've used Copilot on all ${m.required} working day${m.required === 1 ? '' : 's'} of ${month} so far.${m.left ? ` ${m.left} to go.` : ''}`
@@ -96,13 +98,13 @@ function standing(s: IStandings, p: IStandingPerson | null, today: string): stri
     : '<p class="inc-muted">No awards yet. A month of daily Copilot use is the quickest first one.</p>';
   const agents = s.agents.filter(a => a.builderUpn === p.upn);
   const agentList = agents.length ? `<h4>Your agents</h4><ul class="inc-agents">${agents.map(a => {
-    const left = Math.max(0, daysBetween(today, a.windowEnd) + 1);
     const adoption = a.adoption === 'earned' ? `<span class="inc-ok">${RULES.colleagues} colleagues reached</span>`
-      : a.adoption === 'open' ? `${Math.min(a.colleagues, RULES.colleagues)} of ${RULES.colleagues} colleagues · ${left} day${left === 1 ? '' : 's'} left`
-      : `Closed at ${a.colleagues} of ${RULES.colleagues} colleagues`;
-    return `<li><b>${esc(a.title)}</b><span>Listed ${shortDate(a.listedOn)}${a.listing === 'limit' ? ' (over the two-a-quarter limit)' : ''} · ${adoption}${a.top.length ? ` · Top agent ${a.top.map(quarterLabel).join(', ')}` : ''}</span></li>`;
+      : `${Math.min(a.colleagues, RULES.colleagues)} of ${RULES.colleagues} colleagues`;
+    const listed = a.listing === 'limit' ? ' (over the two-a-quarter limit)' : a.listing === 'before' ? ' (before the program started)' : '';
+    const race = today >= s.programStart ? ` · ${runsText(a.quarterRuns)} by colleagues in ${quarterLabel(s.quarter)}` : '';
+    return `<li><b>${esc(a.title)}</b><span>Listed ${shortDate(a.listedOn)}${listed} · ${adoption}${race}${a.top.length ? ` · Top agent ${a.top.map(quarterLabel).join(', ')}` : ''}</span></li>`;
   }).join('')}</ul>` : '';
-  return `<h4>Power user: ${month}</h4>${progress}
+  return `<h4>Power user: ${today < s.programStart ? monthName(s.programStart.slice(0, 7)) : month}</h4>${progress}
     <h4>Your awards</h4>${awards}
     ${agentList}`;
 }
@@ -113,6 +115,9 @@ function board(s: IStandings, me: IStandingPerson | null): string {
     .filter(r => r.p.awards.length || r.onTrack)
     .sort((a, b) => b.t.all - a.t.all || b.t.count.power - a.t.count.power || Number(b.onTrack) - Number(a.onTrack) || a.p.name.localeCompare(b.p.name));
   const onTrack = rows.filter(r => r.onTrack).length;
+  if (s.month < s.programStart.slice(0, 7)) {
+    return `<h3>Award board</h3><p class="inc-muted">Awards count from ${longDate(s.programStart)}. Until then, the Copilot leaderboard above shows where everyone stands.</p>`;
+  }
   const head = `<h3>Award board</h3><p class="inc-muted">${onTrack ? `<b>${onTrack}</b> ${onTrack === 1 ? 'person is' : 'people are'} on track for ${monthName(s.month)}'s power-user award.` : `Use Copilot every working day this month to get on the board.`} Awards since ${shortDate(s.programStart)}.</p>`;
   if (!rows.length) return `${head}<p class="inc-muted">No awards yet. The first power-user awards are made when ${monthName(s.month)} ends.</p>`;
   const top = rows.slice(0, 15);
@@ -131,26 +136,31 @@ function board(s: IStandings, me: IStandingPerson | null): string {
     }).join('')}</tbody></table></div>`;
 }
 
-// ---- agents still collecting colleagues
+// ---- the top agent race this quarter, and agents still collecting colleagues
 function running(s: IStandings, today: string): string {
-  const open = s.agents.filter(a => a.adoption === 'open').sort((a, b) => b.colleagues - a.colleagues || a.windowEnd.localeCompare(b.windowEnd));
-  if (!open.length) return '';
-  return `<div class="inc-card inc-run"><h3>Agents in their first 60 days</h3>
-    <p class="inc-muted">Try a colleague's agent: when ${RULES.colleagues} people each use it at least twice in its first ${RULES.windowDays} days, its builder earns the colleague adoption award.</p>
+  const started = today >= s.programStart;
+  const race = started ? s.agents.filter(a => a.quarterRuns > 0).sort((a, b) => b.quarterRuns - a.quarterRuns || a.title.localeCompare(b.title)).slice(0, 5) : [];
+  const open = !started ? [] : s.agents.filter(a => a.adoption === 'open').sort((a, b) => b.colleagues - a.colleagues || a.title.localeCompare(b.title)).slice(0, 8);
+  if (!race.length && !open.length) return '';
+  const raceHtml = race.length ? `<h3>Top agent race: ${quarterLabel(s.quarter)}</h3>
+    <p class="inc-muted">Runs by colleagues this quarter (the builder's own runs don't count). The leader when the quarter ends is top agent.</p>
+    <ol class="inc-race">${race.map((a, i) => `<li><span class="inc-rank">${i + 1}.</span><b>${esc(a.title)}</b> <span class="inc-muted">by ${esc(a.builderName || a.builderUpn)}</span><span class="inc-runs">${runsText(a.quarterRuns)}</span></li>`).join('')}</ol>` : '';
+  const openHtml = open.length ? `<h3>Agents collecting colleagues</h3>
+    <p class="inc-muted">Try a colleague's agent: when ${RULES.colleagues} people each use it at least twice, its builder earns the colleague adoption award.</p>
     <ul>${open.map(a => {
-      const left = Math.max(0, daysBetween(today, a.windowEnd) + 1);
       const pct = Math.round(100 * Math.min(a.colleagues, RULES.colleagues) / RULES.colleagues);
       return `<li><div><b>${esc(a.title)}</b> <span class="inc-muted">by ${esc(a.builderName || a.builderUpn)}</span></div>
         <div class="inc-bar small"><i style="width:${pct}%"></i></div>
-        <span class="inc-muted">${Math.min(a.colleagues, RULES.colleagues)} of ${RULES.colleagues} colleagues · ${left} day${left === 1 ? '' : 's'} left (to ${shortDate(a.windowEnd)})</span></li>`;
-    }).join('')}</ul></div>`;
+        <span class="inc-muted">${Math.min(a.colleagues, RULES.colleagues)} of ${RULES.colleagues} colleagues</span></li>`;
+    }).join('')}</ul>` : '';
+  return `<div class="inc-card inc-run">${raceHtml}${openHtml}</div>`;
 }
 
-function rules(s: IStandings | null): string {
+function rules(s: IStandings | null, today: string): string {
   return `<details class="inc-rules"><summary>How the awards work</summary><ul>
     <li><b>Power user, ${money(AWARD.power)} a month.</b> Use Copilot at least once on every working day of a calendar month (Monday to Friday; firm holidays don't count).</li>
-    <li><b>Hub listing, ${money(AWARD.listing)}.</b> For each agent you build that the AI Committee accepts into the Cassin AI Hub, up to two per person per quarter.</li>
-    <li><b>Colleague adoption, ${money(AWARD.adoption)}.</b> Once per agent, when at least ${RULES.colleagues} colleagues (not counting you) each use your hub agent at least twice within ${RULES.windowDays} days of its listing.</li>
-    <li><b>Top agent of the quarter, ${money(AWARD.top)}.</b> The agent the AI Committee picks as the most valuable to the firm each quarter. Committee members don't vote on their own agents.</li>
-  </ul><p class="inc-muted">Copilot use comes from Microsoft 365's own record of Copilot activity (any Copilot app or agent counts), by New York date. It runs a day or two behind and the standings update weekly.${s ? ` The program started ${longDate(s.programStart)}.` : ''} The board shows awards only; your own card shows your amounts.</p></details>`;
+    <li><b>Hub listing, ${money(AWARD.listing)}.</b> For each agent you develop that's accepted into the Cassin AI Hub, up to two per person per quarter.</li>
+    <li><b>Colleague adoption, ${money(AWARD.adoption)}.</b> Once per agent, when at least ${RULES.colleagues} colleagues (not counting you) each use your hub agent two or more times.</li>
+    <li><b>Top agent of the quarter, ${money(AWARD.top)}.</b> For the developer of the hub agent with the most runs during the quarter. Runs by the agent's developer don't count.</li>
+  </ul><p class="inc-muted">Copilot use and agent runs come from Microsoft 365's own record of Copilot activity (any Copilot app or agent counts), by New York date. It runs a day or two behind and the standings update weekly.${s ? ` The program ${today < s.programStart ? 'starts' : 'started'} ${longDate(s.programStart)}.` : ''} Awards are paid in cash or by gift card, as the firm decides, at the end of each month or quarter. The board shows awards only; your own card shows your amounts.</p></details>`;
 }

@@ -156,6 +156,23 @@ function Add-HubField {
 function Add-NoteField([string] $List, [string] $Name, [string] $Display, [string] $Extra = "") {
     Add-HubField $List $Name $Display "Note" "NumLines=`"6`" RichText=`"FALSE`" AppendOnly=`"FALSE`" $Extra"
 }
+# Entries in prompt-additions.json and faq-additions.json can carry a revision: "Was" holds a
+# field's previous text. The list item is updated only while it still has exactly that text,
+# so anything changed by hand in the list is kept. $Fields maps file fields to list columns.
+function Update-Revised([string] $List, $Item, $Entry, [hashtable] $Fields, [switch] $Approve) {
+    if (-not $Entry.Was) { return }
+    $values = @{}
+    foreach ($k in $Fields.Keys) {
+        $was = $Entry.Was.$k
+        if ($null -eq $was) { continue }
+        $now = ([string] $Item[$Fields[$k]]).Trim()
+        if ($now -eq ([string] $was).Trim() -and $now -ne ([string] $Entry.$k).Trim()) { $values[$Fields[$k]] = $Entry.$k }
+    }
+    if (-not $values.Count) { return }
+    Set-PnPListItem -List $List -Identity $Item.Id -Values $values | Out-Null
+    if ($Approve) { try { Set-PnPListItem -List $List -Identity $Item.Id -Values @{ "_ModerationStatus" = 0 } | Out-Null } catch { } }
+    Write-Host "  updated '$($Entry.Title)'"
+}
 function Add-ChoiceField([string] $List, [string] $Name, [string] $Display, [string[]] $Choices,
                          [string] $Default = "", [switch] $Multi, [string] $Extra = "") {
     $type  = if ($Multi) { "MultiChoice" } else { "Choice" }
@@ -245,11 +262,14 @@ Set-PnPList -Identity $L -EnableModeration $true -WriteSecurity WriteOnlyMyItems
 
 # Prompts added after launch (content/prompt-additions.json, e.g. ones the working group
 # shares): each is added once, by name, and approved. To take one down later, delete it in
-# the list and remove it from the file.
+# the list and remove it from the file. To revise one, see Update-Revised.
 $existing = @{}
-Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $true }
+Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $_ }
 foreach ($p in (Read-Content "prompt-additions.json")) {
-    if ($existing.ContainsKey($p.Title.ToLower())) { continue }
+    if ($existing.ContainsKey($p.Title.ToLower())) {
+        Update-Revised $L $existing[$p.Title.ToLower()] $p @{ Prompt = "PromptText"; HowToUse = "HowToUse"; WatchOuts = "WatchOuts" } -Approve
+        continue
+    }
     $item = Add-PnPListItem -List $L -Values @{
         Title = $p.Title; PromptText = $p.Prompt; Category = $p.Category; Practice = $p.Practice
         WorksIn = [string[]] $p.WorksIn; HowToUse = $p.HowToUse; WatchOuts = $p.WatchOuts
@@ -366,13 +386,13 @@ if (Test-ListEmpty $L) {
     }
     Write-Host "  added agents"
 }
-# AI incentive program (home page): who built an agent, when the AI Committee accepted it into
-# the hub, its name as Microsoft logs it (if different), and any quarter it was top agent.
+# AI incentive program (home page): who built an agent, when it was accepted into the hub, and
+# its name as Microsoft logs it (if different). Top agent of the quarter is worked out from runs;
+# the "Top agent of quarter" column from the first version is no longer used or added.
 Add-HubField    $L "Builder" "Built by (Cassin)" "User" "UserSelectionMode=`"PeopleOnly`""
 Add-HubField    $L "ListedOn" "Listed on hub" "DateTime" "Format=`"DateOnly`""
 Add-HubField    $L "MicrosoftName" "Name in Microsoft 365" "Text"
-Add-HubField    $L "TopAgentQuarter" "Top agent of quarter" "Text"
-Set-HubView $L "Incentive program" @("LinkTitle", "AgentStatus", "Builder", "ListedOn", "TopAgentQuarter", "MicrosoftName") `
+Set-HubView $L "Incentive program" @("LinkTitle", "AgentStatus", "Builder", "ListedOn", "MicrosoftName") `
     "<OrderBy><FieldRef Name=`"ListedOn`" Ascending=`"FALSE`" /></OrderBy>"
 Set-HubView $L "All agents" @("LinkTitle", "AgentStatus", "WhatItDoes", "HowToStart", "Expected", "Champion") `
     "<Where><Neq><FieldRef Name=`"AgentStatus`" /><Value Type=`"Choice`">Retired</Value></Neq></Where><OrderBy><FieldRef Name=`"ID`" /></OrderBy>" -Default
@@ -390,8 +410,16 @@ Add-NoteField $L "FirmHolidays" "Firm holidays (one per line: YYYY-MM-DD and a n
 Set-HubView $L "All items" @("LinkTitle", "ProgramStart", "FirmHolidays", "Modified") -Default
 $found = Get-PnPListItem -List $L -Query "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>settings</Value></Eq></Where></Query></View>" | Select-Object -First 1
 if (-not $found) {
-    Add-PnPListItem -List $L -Values @{ Title = "settings"; ProgramStart = "2026-12-01"; FirmHolidays = (Read-Content "incentive-holidays.json") -join "`n" } | Out-Null
-    Write-Host "  added the settings item (program start Dec 1, 2026; firm holidays to check)"
+    Add-PnPListItem -List $L -Values @{ Title = "settings"; ProgramStart = "2027-01-01"; FirmHolidays = (Read-Content "incentive-holidays.json") -join "`n" } | Out-Null
+    Write-Host "  added the settings item (program start Jan 1, 2027; firm holidays to check)"
+} elseif ($found["ProgramStart"]) {
+    # The program was announced as effective January 1, 2027; the first version seeded Dec 1,
+    # 2026. Move it once, only if nobody has changed it since.
+    $start = ([datetime] $found["ProgramStart"]).ToUniversalTime()
+    if ($start -ge [datetime]::new(2026, 11, 30, 12, 0, 0, [DateTimeKind]::Utc) -and $start -le [datetime]::new(2026, 12, 1, 12, 0, 0, [DateTimeKind]::Utc)) {
+        Set-PnPListItem -List $L -Identity $found.Id -Values @{ ProgramStart = "2027-01-01" } | Out-Null
+        Write-Host "  program start moved to Jan 1, 2027 (as announced)"
+    }
 }
 
 # ---- FAQ ------------------------------------------------------------------
@@ -410,9 +438,9 @@ if (Test-ListEmpty $L) {
 # Questions added after launch (content/faq-additions.json): each is added once, by question.
 # To take one down later, delete it in the list and remove it from the file.
 $existing = @{}
-Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $true }
+Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $_ }
 foreach ($q in (Read-Content "faq-additions.json")) {
-    if ($existing.ContainsKey($q.Title.ToLower())) { continue }
+    if ($existing.ContainsKey($q.Title.ToLower())) { Update-Revised $L $existing[$q.Title.ToLower()] $q @{ Answer = "Answer" }; continue }
     Add-PnPListItem -List $L -Values @{ Title = $q.Title; Answer = $q.Answer; Topic = $q.Topic } | Out-Null
     Write-Host "  added '$($q.Title)'"
 }

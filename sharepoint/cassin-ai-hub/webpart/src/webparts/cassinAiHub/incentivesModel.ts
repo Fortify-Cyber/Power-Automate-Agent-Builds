@@ -1,5 +1,5 @@
-// The AI incentive program (launched December 2026): who has earned what, and where everyone
-// stands this month. Pure functions over the Agent usage counts (agentsModel) and the hub's
+// The AI incentive program (effective January 1, 2027, as the managing partner announced it):
+// who has earned what, and where everyone stands this month. Pure functions over the Agent usage counts (agentsModel) and the hub's
 // lists, so the rules can be checked on their own.
 //
 //  - Power user: $10 for each calendar month in which someone used Copilot at least once on
@@ -8,9 +8,13 @@
 //  - Hub listing: $25 for each agent someone builds that the AI Committee accepts into the hub
 //    (AI Agents list: Builder and Listed on), up to two per person per calendar quarter.
 //  - Colleague adoption: $100, once per agent, when at least five colleagues (not the
-//    builder) each use the agent at least twice within 60 days of its listing.
-//  - Top agent of the quarter: $250 for the agent the AI Committee picks (AI Agents list: Top
-//    agent of quarter, e.g. "2026 Q4").
+//    builder) each use the agent at least twice. Uses count from the program start; there is
+//    no time limit.
+//  - Top agent of the quarter: $250 for the builder of the hub agent with the most runs in the
+//    quarter. The builder's own runs don't count. Awarded once the quarter's data is complete;
+//    a tie pays each tied builder.
+// Adoption and top agent apply to agents in the AI Agents list with a builder and a listing
+// date (the only way to know whose agent it is).
 //
 // The standings are saved to a list everyone can read and shown on the hub's home page, so
 // they hold only what the leaderboard shows: per person, this month's working-day counts and
@@ -23,7 +27,7 @@ import type { IAdoption } from './adoptionModel';
 const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 
 export const AWARD = { power: 10, listing: 25, adoption: 100, top: 250 } as const;
-export const RULES = { colleagues: 5, uses: 2, windowDays: 60, listingsPerQuarter: 2 } as const;
+export const RULES = { colleagues: 5, uses: 2, listingsPerQuarter: 2 } as const;
 
 export type AwardKind = keyof typeof AWARD;
 export interface IAward { kind: AwardKind; amount: number; label: string; date: string; quarter: string }
@@ -36,8 +40,6 @@ export interface IHubAgent {
   builderUpn: string; builderName: string;
   /** When the AI Committee accepted it into the hub (YYYY-MM-DD). */
   listedOn: string | null;
-  /** Quarters it was picked as top agent, e.g. ["2026-Q4"]. */
-  topQuarters: string[];
 }
 
 export interface IStandingPerson {
@@ -48,10 +50,14 @@ export interface IStandingPerson {
 }
 export interface IStandingAgent {
   title: string; builderUpn: string; builderName: string; listedOn: string;
-  listing: 'earned' | 'limit';
-  /** Colleagues who used it at least twice in its first 60 days, and the outcome. */
-  colleagues: number; windowEnd: string; adoption: 'earned' | 'open' | 'closed';
+  /** earned, over the two-a-quarter limit, or listed before the program started (no award). */
+  listing: 'earned' | 'limit' | 'before';
+  /** Colleagues who have used it at least twice since the program started. */
+  colleagues: number; adoption: 'earned' | 'open';
+  /** Quarters it was top agent, e.g. ["2027-Q1"]. */
   top: string[];
+  /** Colleagues' runs (not the builder's) in the current quarter: the top agent race. */
+  quarterRuns: number;
 }
 export interface IStandings {
   v: 1; updatedAt: string; programStart: string;
@@ -64,21 +70,16 @@ export interface IStandings {
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 export const quarterOf = (d: string): string => `${d.slice(0, 4)}-Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
 export const quarterLabel = (q: string): string => { const m = /^(\d{4})-Q([1-4])$/.exec(q); return m ? `Q${m[2]} ${m[1]}` : q; };
+const quarterStart = (q: string): string => `${q.slice(0, 4)}-${pad2((Number(q.slice(6)) - 1) * 3 + 1)}-01`;
 const quarterEnd = (q: string): string => {
   const m = /^(\d{4})-Q([1-4])$/.exec(q) as RegExpExecArray;
   const endMonth = Number(m[2]) * 3;
   return addDays(`${endMonth === 12 ? Number(m[1]) + 1 : m[1]}-${pad2(endMonth === 12 ? 1 : endMonth + 1)}-01`, -1);
 };
+const nextQuarter = (q: string): string => quarterOf(addDays(quarterEnd(q), 1));
 const monthEnd = (m: string): string => { const [y, mo] = m.split('-').map(Number); return addDays(`${mo === 12 ? y + 1 : y}-${pad2(mo === 12 ? 1 : mo + 1)}-01`, -1); };
 const monthName = (m: string): string => new Date(`${m}-15T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const isWeekday = (d: string): boolean => { const w = new Date(`${d}T00:00:00Z`).getUTCDay(); return w !== 0 && w !== 6; };
-/** "2026 Q4", "Q4 2026", "2026-Q4" → "2026-Q4". */
-export function parseQuarter(v: string): string | null {
-  const a = /(\d{4})\s*-?\s*Q\s*([1-4])/i.exec(v) || /Q\s*([1-4])\s*-?\s*(\d{4})/i.exec(v);
-  if (!a) return null;
-  return /^\d{4}$/.test(a[1]) ? `${a[1]}-Q${a[2]}` : `${a[2]}-Q${a[1]}`;
-}
-
 export interface IIncentiveInput {
   store: IAgentStore;
   /** Everyone in the program (Copilot-licensed staff), with names. */
@@ -140,38 +141,74 @@ export function buildStandings(input: IIncentiveInput): IStandings {
     const want = new Set([normName(a.msName || ''), normName(a.title)].filter(Boolean));
     return Object.keys(store.agents).filter(k => want.has(normName(store.agents[k].name)));
   };
-  const listed = input.agents.filter(a => a.builderUpn && isDate(a.listedOn) && (a.listedOn as string) >= programStart)
-    .sort((x, y) => (x.listedOn as string).localeCompare(y.listedOn as string) || x.title.localeCompare(y.title));
-  const perQuarter = new Map<string, number>();
-  const agents: IStandingAgent[] = listed.map(a => {
-    const on = a.listedOn as string, builder = a.builderUpn.toLowerCase();
-    const owner = person(builder, a.builderName);
-    const q = quarterOf(on), slot = `${builder}|${q}`;
-    const n = (perQuarter.get(slot) || 0) + 1;
-    perQuarter.set(slot, n);
-    const listing: IStandingAgent['listing'] = n <= RULES.listingsPerQuarter ? 'earned' : 'limit';
-    if (listing === 'earned') owner.awards.push({ kind: 'listing', amount: AWARD.listing, label: `Listed on the hub: ${a.title}`, date: on, quarter: q });
-
-    // Colleagues using it at least twice within 60 days of listing (the builder doesn't count).
-    const windowEnd = addDays(on, RULES.windowDays - 1);
-    const keys = keyFor(a);
+  /** Colleagues' runs of an agent per person over [from, to] (the builder's own runs left out). */
+  const colleagueRuns = (keys: string[], builder: string, from: string, to: string, each?: (d: string, runs: Map<string, number>) => boolean): Map<string, number> => {
     const runs = new Map<string, number>();
-    let reached: string | null = null;
-    for (let d = on; d <= windowEnd && !reached; d = addDays(d, 1)) {
+    for (let d = from; d <= to; d = addDays(d, 1)) {
       keys.forEach(k => {
         const day = (store.days[d] || {})[k];
         if (day) Object.keys(day).forEach(u => { if (u !== builder) runs.set(u, (runs.get(u) || 0) + day[u]); });
       });
-      if (Array.from(runs.values()).filter(v => v >= RULES.uses).length >= RULES.colleagues) reached = d;
+      if (each && each(d, runs)) break;
     }
-    const colleagues = Array.from(runs.values()).filter(v => v >= RULES.uses).length;
-    if (reached) owner.awards.push({ kind: 'adoption', amount: AWARD.adoption, label: `${RULES.colleagues} colleagues using ${a.title}`, date: reached, quarter: quarterOf(reached) });
-    const adoption: IStandingAgent['adoption'] = reached ? 'earned' : (coveredThrough && coveredThrough >= windowEnd ? 'closed' : 'open');
+    return runs;
+  };
+  const sum = (m: Map<string, number>): number => Array.from(m.values()).reduce((t, v) => t + v, 0);
+  const regulars = (m: Map<string, number>): number => Array.from(m.values()).filter(v => v >= RULES.uses).length;
 
-    const top = a.topQuarters.filter(tq => tq >= quarterOf(programStart));
-    top.forEach(tq => owner.awards.push({ kind: 'top', amount: AWARD.top, label: `Top agent of ${quarterLabel(tq)}: ${a.title}`, date: quarterEnd(tq), quarter: tq }));
-    return { title: a.title, builderUpn: builder, builderName: owner.name, listedOn: on, listing, colleagues: Math.min(colleagues, 99), windowEnd, adoption, top };
+  const hub = input.agents.filter(a => a.builderUpn && isDate(a.listedOn))
+    .sort((x, y) => (x.listedOn as string).localeCompare(y.listedOn as string) || x.title.localeCompare(y.title));
+  const perQuarter = new Map<string, number>();
+  const thisQuarter = quarterOf(input.today);
+  const counted = coveredThrough && coveredThrough >= programStart ? coveredThrough : null;
+  const agents: IStandingAgent[] = hub.map(a => {
+    const on = a.listedOn as string, builder = a.builderUpn.toLowerCase();
+    const owner = person(builder, a.builderName);
+    const keys = keyFor(a);
+
+    // Listing: agents accepted on or after the program start, two per person per quarter.
+    let listing: IStandingAgent['listing'] = 'before';
+    if (on >= programStart) {
+      const q = quarterOf(on), slot = `${builder}|${q}`;
+      const n = (perQuarter.get(slot) || 0) + 1;
+      perQuarter.set(slot, n);
+      listing = n <= RULES.listingsPerQuarter ? 'earned' : 'limit';
+      if (listing === 'earned') owner.awards.push({ kind: 'listing', amount: AWARD.listing, label: `Listed on the hub: ${a.title}`, date: on, quarter: q });
+    }
+
+    // Colleague adoption: five colleagues with two or more uses each, counted from the program
+    // start with no time limit. Paid no earlier than the listing.
+    const hit: { day: string | null } = { day: null };
+    const runs = counted ? colleagueRuns(keys, builder, programStart, counted, (d, r) => {
+      if (regulars(r) >= RULES.colleagues) { hit.day = d; return true; }
+      return false;
+    }) : new Map<string, number>();
+    const colleagues = regulars(runs), reached = hit.day;
+    if (reached) {
+      const paid = reached < on ? on : reached;
+      owner.awards.push({ kind: 'adoption', amount: AWARD.adoption, label: `${RULES.colleagues} colleagues using ${a.title}`, date: paid, quarter: quarterOf(paid) });
+    }
+
+    const qFrom = quarterStart(thisQuarter) < programStart ? programStart : quarterStart(thisQuarter);
+    const quarterRuns = counted && counted >= qFrom ? sum(colleagueRuns(keys, builder, qFrom, counted)) : 0;
+    return { title: a.title, builderUpn: builder, builderName: owner.name, listedOn: on, listing,
+      colleagues: Math.min(colleagues, 99), adoption: reached ? 'earned' : 'open', top: [], quarterRuns };
   });
+
+  // Top agent: each quarter whose data is complete, the most colleague runs among hub agents
+  // listed by the quarter's end.
+  if (counted) {
+    for (let q = quarterOf(programStart); quarterEnd(q) <= counted; q = nextQuarter(q)) {
+      const from = quarterStart(q) < programStart ? programStart : quarterStart(q), to = quarterEnd(q);
+      const scores = hub.map((a, i) => ({ i, a, runs: (a.listedOn as string) <= to ? sum(colleagueRuns(keyFor(a), a.builderUpn.toLowerCase(), from, to)) : 0 }));
+      const best = Math.max(0, ...scores.map(x => x.runs));
+      if (!best) continue;
+      scores.filter(x => x.runs === best).forEach(x => {
+        agents[x.i].top.push(q);
+        person(x.a.builderUpn, x.a.builderName).awards.push({ kind: 'top', amount: AWARD.top, label: `Top agent of ${quarterLabel(q)}: ${x.a.title} (${best} runs)`, date: to, quarter: q });
+      });
+    }
+  }
 
   people.forEach(p => p.awards.sort((x, y) => x.date.localeCompare(y.date)));
   return {
@@ -238,10 +275,10 @@ export function cleanStandings(raw: unknown): IStandings | null {
   })).filter(p => p.upn);
   const agents = (Array.isArray(x.agents) ? x.agents : []).slice(0, 500).filter(a => a && isDate(a.listedOn)).map(a => ({
     title: str(a.title), builderUpn: str(a.builderUpn).toLowerCase(), builderName: str(a.builderName), listedOn: a.listedOn,
-    listing: a.listing === 'limit' ? 'limit' as const : 'earned' as const,
-    colleagues: num(a.colleagues), windowEnd: isDate(a.windowEnd) ? a.windowEnd : addDays(a.listedOn, RULES.windowDays - 1),
-    adoption: a.adoption === 'earned' || a.adoption === 'closed' ? a.adoption : 'open' as const,
-    top: (Array.isArray(a.top) ? a.top : []).filter(q => /^\d{4}-Q[1-4]$/.test(q))
+    listing: a.listing === 'limit' || a.listing === 'before' ? a.listing : 'earned' as const,
+    colleagues: num(a.colleagues), adoption: a.adoption === 'earned' ? 'earned' as const : 'open' as const,
+    top: (Array.isArray(a.top) ? a.top : []).filter(q => /^\d{4}-Q[1-4]$/.test(q)),
+    quarterRuns: num(a.quarterRuns)
   }));
   return {
     v: 1, updatedAt: str(x.updatedAt, 40), programStart: x.programStart,
