@@ -157,8 +157,9 @@ function Add-NoteField([string] $List, [string] $Name, [string] $Display, [strin
     Add-HubField $List $Name $Display "Note" "NumLines=`"6`" RichText=`"FALSE`" AppendOnly=`"FALSE`" $Extra"
 }
 # Entries in prompt-additions.json and faq-additions.json can carry a revision: "Was" holds a
-# field's previous text. The list item is updated only while it still has exactly that text,
-# so anything changed by hand in the list is kept. $Fields maps file fields to list columns.
+# field's previous text, or a list of every earlier text. The list item is updated only while it
+# still has exactly one of them, so anything changed by hand in the list is kept. $Fields maps
+# file fields to list columns.
 function Update-Revised([string] $List, $Item, $Entry, [hashtable] $Fields, [switch] $Approve) {
     if (-not $Entry.Was) { return }
     $values = @{}
@@ -166,7 +167,8 @@ function Update-Revised([string] $List, $Item, $Entry, [hashtable] $Fields, [swi
         $was = $Entry.Was.$k
         if ($null -eq $was) { continue }
         $now = ([string] $Item[$Fields[$k]]).Trim()
-        if ($now -eq ([string] $was).Trim() -and $now -ne ([string] $Entry.$k).Trim()) { $values[$Fields[$k]] = $Entry.$k }
+        $earlier = @($was | ForEach-Object { ([string] $_).Trim() })
+        if ($earlier -contains $now -and $now -ne ([string] $Entry.$k).Trim()) { $values[$Fields[$k]] = $Entry.$k }
     }
     if (-not $values.Count) { return }
     Set-PnPListItem -List $List -Identity $Item.Id -Values $values | Out-Null
