@@ -115,5 +115,45 @@
     "WatchOuts": "Being tested by the AI Working Group. Check the recording numbers against the commitment before using the table.",
     "Featured": false,
     "Contributor": "Eric Kaden"
+  },
+  {
+    "Title": "Find my prior comments with the same opposing counsel",
+    "Category": "Research & summaries",
+    "Practice": "All practices",
+    "WorksIn": [
+      "Copilot Chat",
+      "Outlook"
+    ],
+    "Prompt": "Search my email from the past [2 years] for threads with [opposing counsel name] at [law firm] about drafts of [loan agreement / guaranty / other document]. Focus on messages where I sent comments or marked-up drafts. List the comments I made, grouped by issue (for example guaranty scope, cash management, reserves, carve-outs, default interest). For each issue, show the deal or matter name, the date, what I asked for, and how [opposing counsel] responded if the thread shows it. Link to each email you used. Then list the issues that came up in more than one deal.",
+    "HowToUse": "In Copilot Chat (Work tab), paste the prompt and fill in the [brackets]. Works best when comments went back and forth by email.",
+    "WatchOuts": "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. Copilot doesn't search NetDocs: for redlines saved there, use Compare my comments across prior redlines.",
+    "Featured": false,
+    "Contributor": "AI Working Group"
+  },
+  {
+    "Title": "Compare my comments across prior redlines",
+    "Category": "Research & summaries",
+    "Practice": "All practices",
+    "WorksIn": [
+      "Copilot Chat"
+    ],
+    "Prompt": "Attached are my marked-up drafts of [document type] from [number] prior deals where [opposing counsel] represented the [borrower / sponsor]. For each draft, list every change and comment I made. Then combine them into one table with the columns ISSUE, WHAT I PROPOSED (quote my language), DEALS WHERE IT CAME UP and OUTCOME IF SHOWN. Order the table by how often each issue came up. Use only the attached documents. Finish with a short issues list I can use as a starting point on [new deal].",
+    "HowToUse": "Download two to five of your prior redlines (Word or PDF) from NetDocs, attach them in Copilot Chat, then paste the prompt.",
+    "WatchOuts": "Outcomes are only what the drafts show; the agreed language may be in a later version. Check quoted language against the redlines, and check the client AI opt-out list before attaching client documents.",
+    "Featured": false,
+    "Contributor": "AI Working Group"
+  },
+  {
+    "Title": "Write instructions for my agent",
+    "Category": "Getting started",
+    "Practice": "All practices",
+    "WorksIn": [
+      "Copilot Chat"
+    ],
+    "Prompt": "I'm building a Microsoft 365 Copilot agent for attorneys and staff at a commercial real estate lending law firm. Interview me one question at a time to find out: the agent's one job, who will use it, what they will give it, which sources it should use, what the output should look like, and what it must never do. When you have my answers, write: a name that says what the agent does, a one-sentence description, instructions under 8,000 characters in five sections (Role, Steps, Sources, Output, Limits), and three starter prompts. In Limits, include that the agent must not invent dates, amounts or citations and should flag issues for attorney review rather than give legal conclusions.",
+    "HowToUse": "Paste into Copilot Chat and answer its questions. Copy what it writes into Agent Builder's Configure tab, then test the agent with real examples. The Build and share your own Copilot agent guide on Training & Videos has the full steps.",
+    "WatchOuts": "The first draft of instructions is rarely the last: test, adjust and test again before you share. Don't put client names or deal details in the instructions.",
+    "Featured": false,
+    "Contributor": "AI Working Group"
   }
 ]

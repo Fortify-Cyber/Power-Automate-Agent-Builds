@@ -1,0 +1,22 @@
+[
+  {
+    "Title": "When should I use an agent instead of Copilot Chat?",
+    "Topic": "Agents",
+    "Answer": "Use Copilot Chat for one-off questions and drafts where you bring the context. Use an agent when you do the same task again and again with the same instructions and sources, or when colleagues do the same task. Rule of thumb: if you've typed the same long prompt three times, it's time for an agent. The Copilot Chat or an agent? guide on Training & Videos has more."
+  },
+  {
+    "Title": "How do I build my own agent?",
+    "Topic": "Agents",
+    "Answer": "In Copilot Chat, select New agent (or Create agent) under Agents in the left pane. Describe what it should do, add the SharePoint sources it should use and two or three starter prompts, then test it with real examples before you select Create. The Build and share your own Copilot agent guide on Training & Videos walks through each step, and the Prompt Library's Write instructions for my agent prompt drafts the instructions for you."
+  },
+  {
+    "Title": "How do I share my agent and get it listed on the AI Hub?",
+    "Topic": "Agents",
+    "Answer": "Select your agent in Copilot, then … (More) > Share, and choose the people, Team or group (or everyone at the firm, if offered). Then submit it on the Feedback page with the type Submit my agent to the AI Hub, including the share link. Once the AI Committee accepts it, it appears on Agents & Tools and counts toward the AI incentive program. Keep its name the same once it's listed: Agent usage counts runs by name."
+  },
+  {
+    "Title": "Can Copilot find my comments from prior deals with the same opposing counsel?",
+    "Topic": "Getting better results",
+    "Answer": "Yes, for comments that went by email: use Find my prior comments with the same opposing counsel in the Prompt Library. Copilot doesn't search NetDocs, so for redlines saved there, download a few and use Compare my comments across prior redlines."
+  }
+]

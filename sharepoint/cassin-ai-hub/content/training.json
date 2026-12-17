@@ -6,5 +6,21 @@
     "MaterialType": "Worksheet",
     "Presenter": "You're the Expert Now",
     "Description": "Workshop worksheet. Three ways to prompt AI about an uploaded PDF (summarize, comparison table, validate sources), practiced on the Amendments to the U.S. Constitution, and why citations and page numbers must be checked against the source."
+  },
+  {
+    "File": "Copilot-Chat-or-an-Agent.docx",
+    "Title": "Copilot Chat or an agent?",
+    "Session": "Agent guides",
+    "MaterialType": "Handout",
+    "Presenter": "AI Working Group",
+    "Description": "When to use Copilot Chat and when an agent is worth it, how to get more from each, and a worked example: finding your prior comments on deals with the same opposing counsel."
+  },
+  {
+    "File": "Build-and-Share-Your-Own-Agent.docx",
+    "Title": "Build and share your own Copilot agent",
+    "Session": "Agent guides",
+    "MaterialType": "Handout",
+    "Presenter": "AI Working Group",
+    "Description": "Step by step: pick the job, build and test it in Agent Builder, share it, submit it to the AI Hub and get colleagues using it. Includes an instructions template, which knowledge sources to use and the incentive program."
   }
 ]

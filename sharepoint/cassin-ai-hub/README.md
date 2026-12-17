@@ -13,13 +13,13 @@ A SharePoint communication site for Cassin & Cassin's Microsoft 365 Copilot prog
 | **Prompt Library** | Starter prompts written for commercial real estate lending work plus prompts shared by the team (for example Eric Kaden's agency prompts), grouped by category, with search, category and **Team** filters (Agency team first). Every Friday tip's prompt is included. Staff can **submit** prompts, which wait for approval | `Prompt Library` list (content approval on) |
 | **Friday Tips** | Every tip sent so far (Oct 2–23), newest first, with steps, prompt and video | `Friday Tips` list |
 | **Training & Videos** | Materials from the firm's AI training sessions (presentations, worksheets, handouts, recordings), grouped by session with Open and Download, then Microsoft how-to videos and anything recorded at Cassin | `Training Materials` library + `Demo Videos` list + `Recordings` library |
-| **Agents & Tools** | **Use these now** (live agents, with how to start) and a short **Coming next** (in pilot or up next, with rough timing). Proposed agents aren't shown | `AI Agents` list |
+| **Agents & Tools** | **Copilot Chat or an agent?** and **Build and share your own** (two short panels linking to the agent guides), then **Use these now** (live agents, with how to start) and a short **Coming next** (in pilot or up next, with rough timing). Proposed agents aren't shown | `AI Agents` list |
 | **News** | SharePoint news for the whole firm: new agents, firm AI announcements and major Microsoft updates relevant to legal work. Pilot and AI Working Group updates belong in the Working Group's own channel | site news (pages in Site Pages) |
 | **AI Policy** menu | Link to the firm's **AI Acceptable Use Policy** (a Word document, address in `content/settings.json`), the client opt-out list, and *Use AI Responsibly* | |
 | **Use AI Responsibly** | The policy link, six habits: what Copilot can see, checking its work, attorney review, client opt-outs | page text |
 | **Client AI Opt-Outs** | Clients who have asked that AI not be used on their matters, or only with conditions. Everyone can read it; only owners and members can edit | `Client AI Opt-Outs` list |
-| **FAQ** | 10 common questions | `AI FAQ` list |
-| **Feedback** | A form for ideas, problems and wins. People see only their own submissions; owners see all, and set Status and a response | `Hub Feedback` list |
+| **FAQ** | Common questions, including when to use an agent and how to build, share and list one | `AI FAQ` list |
+| **Feedback** | A form for ideas, problems and wins, and where people submit an agent they built (type *Submit my agent to the AI Hub*). People see only their own submissions; owners see all, and set Status and a response | `Hub Feedback` list |
 | **AI Program status** (working group only) | The full pipeline moved from Notion: every agent, skill, flow and prompt by stage and by track, what Fortify is waiting on from Cassin, and feedback to triage. Only site owners and members can open it. See step 9 | `AI Roadmap` and `Waiting on Cassin` lists, plus `Hub Feedback` |
 | **Copilot adoption** (admins only) | Who is using Copilot, how often and in which apps: active people and prompts over time, habit stages, roles, each person's history and a suggested next step. Only site owners and **AI Hub Admins** can open it. See step 8 | Microsoft's Copilot usage reports and Entra ID (Microsoft Graph), plus the `Copilot Adoption History` list |
 
@@ -156,6 +156,11 @@ What admins do:
 
 The standings list holds only what the board shows: per person, this month's working-day counts and the awards. No dates of use, prompts or content.
 
+### 8d. Agent guides (Copilot Chat or an agent, and building your own)
+Two Word guides in **Training Materials** (session *Agent guides*, shown on Training & Videos): **Copilot Chat or an agent?** and **Build and share your own Copilot agent** (pick the job, build and test in Agent Builder, share, submit to the AI Hub, get colleagues using it). Alongside them: three Prompt Library prompts (*Find my prior comments with the same opposing counsel*, *Compare my comments across prior redlines*, *Write instructions for my agent*), four FAQ questions, a Feedback type for submitting an agent, and two panels at the top of Agents & Tools.
+
+Run the deploy script with `-RebuildPage Agents-and-Tools` to add the panels (this replaces any edits made to that page by hand). Everything else is added on a normal run. To change a guide, edit it in the library; the script only adds files that aren't there.
+
 ### 9. AI Program status for the working group (5 min, once)
 The roadmap that lived in Notion ("Cassin & Cassin × Fortify — AI Program Status") is now on the hub, for the AI Working Group only. The firm keeps seeing only what's ready on Agents & Tools.
 
@@ -176,6 +181,8 @@ How it fits together:
 |---|---|
 | Add this week's Friday tip | Friday Tips → **+ New**. Fill in Tip #, Sent on, prompt and video. Home shows the newest tip automatically, and its prompt appears in the Prompt Library under **From Friday Tips** (no need to add it there too) |
 | Add a prompt someone shared (with credit) | Prompt Library → **+ New**: set **Team** (for example Agency team) and **Source** to their name; it shows as "Shared by …". Or add it to `content/prompt-additions.json` and run the deploy script, which adds and approves it once. Start the *Check before you rely on it* text with "Being tested" to show the Being tested label |
+| Review an agent someone built | Hub Feedback, type **Submit my agent to the AI Hub**: the builder gives the agent's name, what it does, how to start and the share link. When the AI Committee accepts it, add it to **AI Agents** (Status *Live*, **Built by (Cassin)**, **Listed on hub**) and set the feedback's Status to Done. Use the agent's name exactly as it appears in Copilot, or put that name in **Name in Microsoft 365** |
+| Add an FAQ question | AI FAQ → **+ New**. Or add it to `content/faq-additions.json` and run the deploy script, which adds it once |
 | Approve a submitted prompt | Prompt Library → view **Approve/reject items** → select → **Approve** |
 | Feature a prompt on Home | Edit the prompt and tick **Featured** (Home shows up to six) |
 | Answer feedback | Hub Feedback → set **Status** and **Our response**. The submitter sees both |

@@ -322,6 +322,24 @@
         ]
       },
       {
+        "Template": "TwoColumn",
+        "Emphasis": 0,
+        "Columns": [
+          [
+            {
+              "Type": "Text",
+              "Html": "<h3>Copilot Chat or an agent?</h3><p>Use <strong>Copilot Chat</strong> for one-off questions and drafts where you bring the context. Use an <strong>agent</strong> when you do the same task again and again with the same instructions and sources. If you've typed the same long prompt three times, it's time for an agent.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Copilot-Chat-or-an-Agent.docx?web=1\">Read the guide</a></p>"
+            }
+          ],
+          [
+            {
+              "Type": "Text",
+              "Html": "<h3>Build and share your own</h3><p>Anyone at Cassin can build an agent in Copilot, with no code. Share it with colleagues, then submit it on the <a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">Feedback page</a> to have it listed here. Listed agents count toward the AI incentive program.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Build-and-Share-Your-Own-Agent.docx?web=1\">Step-by-step guide</a></p>"
+            }
+          ]
+        ]
+      },
+      {
         "Template": "OneColumn",
         "Emphasis": 0,
         "Columns": [

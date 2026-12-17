@@ -407,6 +407,15 @@ if (Test-ListEmpty $L) {
     }
     Write-Host "  added FAQ"
 }
+# Questions added after launch (content/faq-additions.json): each is added once, by question.
+# To take one down later, delete it in the list and remove it from the file.
+$existing = @{}
+Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $true }
+foreach ($q in (Read-Content "faq-additions.json")) {
+    if ($existing.ContainsKey($q.Title.ToLower())) { continue }
+    Add-PnPListItem -List $L -Values @{ Title = $q.Title; Answer = $q.Answer; Topic = $q.Topic } | Out-Null
+    Write-Host "  added '$($q.Title)'"
+}
 Set-HubView $L "By topic" @("LinkTitle", "Answer") `
     "<GroupBy Collapse=`"FALSE`"><FieldRef Name=`"Topic`" /></GroupBy><OrderBy><FieldRef Name=`"ID`" /></OrderBy>" -Default
 
@@ -414,8 +423,11 @@ Set-HubView $L "By topic" @("LinkTitle", "Answer") `
 Write-Step "Hub Feedback"
 $L = "Lists/HubFeedback"
 New-HubList "Hub Feedback" $L "Summary" "Ideas, problems and wins. People see only their own submissions; site owners see all."
-Add-ChoiceField $L "FeedbackType" "Type" @("Idea for a prompt or tip", "Idea for an agent or workflow", "Something isn't working",
-    "A win worth sharing", "Question", "Other") -Extra "Required=`"TRUE`""
+# "Submit my agent to the AI Hub" was added later: builders send agents to the AI Committee here.
+$feedbackTypes = @("Idea for a prompt or tip", "Idea for an agent or workflow", "Submit my agent to the AI Hub",
+    "Something isn't working", "A win worth sharing", "Question", "Other")
+Add-ChoiceField $L "FeedbackType" "Type" $feedbackTypes -Extra "Required=`"TRUE`""
+try { Set-PnPField -List $L -Identity "FeedbackType" -Values @{ Choices = [string[]] $feedbackTypes } | Out-Null } catch { }
 Add-ChoiceField $L "About" "About" @("Copilot in general", "Daily Digest", "Email Filing Assistant", "Friday Tips",
     "Prompt Library", "This site", "Other") -Default "Copilot in general"
 Add-NoteField   $L "Details" "Details" "Required=`"TRUE`""
