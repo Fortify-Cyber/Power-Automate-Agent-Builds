@@ -145,7 +145,7 @@
     ],
     "Prompt": "Search NetDocuments for my marked-up drafts and comments on [loan agreement / guaranty / other document] from matters where [opposing counsel name] at [law firm] represented the [borrower / sponsor], from the past [2 years]. List the comments and changes I made, grouped by issue (for example guaranty scope, cash management, reserves, carve-outs, default interest). For each, show the matter, the document name and version, and the date. Then list the issues that came up in more than one deal. Use only documents you find in NetDocuments, and link to each one.",
     "HowToUse": "In Copilot Chat, paste the prompt and fill in the [brackets]. Starting with \"Search NetDocuments\" tells Copilot to use the firm's NetDocuments connector, which searches with your own NetDocs permissions.",
-    "WatchOuts": "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment.",
+    "WatchOuts": "Copilot reads each document's current text, not tracked changes or earlier versions, so it works best when your markups are saved as separate documents. It finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment.",
     "Featured": false,
     "Contributor": "AI Working Group",
     "Was": {
@@ -156,7 +156,8 @@
       "WatchOuts": [
         "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment. If Copilot can't reach NetDocs for you, download the redlines and use Compare my comments across prior redlines.",
         "It finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment.",
-        "Copilot finds only NetDocs documents and versions you can open, and ethical walls still apply. Open the linked versions before relying on a comment or an outcome."
+        "Copilot finds only NetDocs documents and versions you can open, and ethical walls still apply. Open the linked versions before relying on a comment or an outcome.",
+        "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment."
       ],
       "Prompt": [
         "Search NetDocuments for [loan agreement / guaranty / other document] on matters where [opposing counsel name] at [law firm] represented the [borrower / sponsor], from the past [2 years]. For each document, go through its version history and prior redlines and find the changes and comments I made to the other side's drafts. Group them by issue (for example guaranty scope, cash management, reserves, carve-outs, default interest). For each, show the matter, the document name, the versions compared and their dates, what I proposed, and whether the final version kept it. Then list the issues that came up in more than one deal. Use only documents you find in NetDocuments, and link to each version you used."
