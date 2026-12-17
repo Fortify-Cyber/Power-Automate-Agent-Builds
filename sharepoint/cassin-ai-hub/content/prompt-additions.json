@@ -126,13 +126,13 @@
     ],
     "Prompt": "Search my email from the past [2 years] for threads with [opposing counsel name] at [law firm] about drafts of [loan agreement / guaranty / other document]. Focus on messages where I sent comments or marked-up drafts. List the comments I made, grouped by issue (for example guaranty scope, cash management, reserves, carve-outs, default interest). For each issue, show the deal or matter name, the date, what I asked for, and how [opposing counsel] responded if the thread shows it. Link to each email you used. Then list the issues that came up in more than one deal.",
     "HowToUse": "In Copilot Chat (Work tab), paste the prompt and fill in the [brackets]. Works best when comments went back and forth by email.",
-    "WatchOuts": "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. For redlines saved in NetDocs, open the NetDocuments agent in Copilot and use Find my prior redlines in NetDocs.",
+    "WatchOuts": "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. For redlines saved in NetDocs, use Find my prior redlines in NetDocs.",
     "Featured": false,
     "Contributor": "AI Working Group",
     "Was": {
       "WatchOuts": [
         "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. Copilot doesn't search NetDocs: for redlines saved there, use Compare my comments across prior redlines.",
-        "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. For redlines saved in NetDocs, use Find my prior redlines in NetDocs."
+        "Copilot searches only your own mailbox, and it can miss comments that exist only inside attached redlines. Open each linked email before relying on a point. For redlines saved in NetDocs, open the NetDocuments agent in Copilot and use Find my prior redlines in NetDocs."
       ]
     }
   },
@@ -144,16 +144,18 @@
       "Copilot Chat"
     ],
     "Prompt": "Search NetDocuments for my marked-up drafts and comments on [loan agreement / guaranty / other document] from matters where [opposing counsel name] at [law firm] represented the [borrower / sponsor], from the past [2 years]. List the comments and changes I made, grouped by issue (for example guaranty scope, cash management, reserves, carve-outs, default interest). For each, show the matter, the document name and version, and the date. Then list the issues that came up in more than one deal. Use only documents you find in NetDocuments, and link to each one.",
-    "HowToUse": "In Copilot, open the NetDocuments agent (under Agents in the left pane), then paste the prompt and fill in the [brackets]. It searches NetDocs with your own NetDocs permissions.",
-    "WatchOuts": "It finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment.",
+    "HowToUse": "In Copilot Chat, paste the prompt and fill in the [brackets]. Starting with \"Search NetDocuments\" tells Copilot to use the firm's NetDocuments connector, which searches with your own NetDocs permissions.",
+    "WatchOuts": "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment.",
     "Featured": false,
     "Contributor": "AI Working Group",
     "Was": {
       "HowToUse": [
-        "In Copilot Chat, paste the prompt and fill in the [brackets]. Copilot searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions."
+        "In Copilot Chat, paste the prompt and fill in the [brackets]. Copilot searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions.",
+        "In Copilot, open the NetDocuments agent (under Agents in the left pane), then paste the prompt and fill in the [brackets]. It searches NetDocs with your own NetDocs permissions."
       ],
       "WatchOuts": [
-        "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment. If Copilot can't reach NetDocs for you, download the redlines and use Compare my comments across prior redlines."
+        "Copilot finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment. If Copilot can't reach NetDocs for you, download the redlines and use Compare my comments across prior redlines.",
+        "It finds only NetDocs documents you can open, and ethical walls still apply. Open each linked document before relying on a comment."
       ]
     }
   },
