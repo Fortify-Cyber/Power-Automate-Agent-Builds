@@ -113,6 +113,9 @@ export class AdoptionData {
       const stored = await storedP;
       if (stored) {
         const model = buildAdoption({ ...stored, snapshots });
+        // Any admin's visit keeps the home page's leaderboard in step with the saved figures
+        // (AI Hub Admins can write the incentive list; for anyone else it quietly doesn't save).
+        if (!model.namesHidden) this._saveBoard(model);
         return { model, saved: false, source: 'stored', savedAt: stored.savedAt, shared: false };
       }
       const e = err as AdoptionError;
@@ -136,6 +139,9 @@ export class AdoptionData {
         console.warn('Cassin AI Hub: could not save the figures for other admins', err);
         return false;
       });
+      // The home page's leaderboard right away; saved again once the credits are in (Cowork
+      // days can raise someone's stage), so leaving the page early doesn't lose it.
+      this._saveBoard(model);
     }
     if (/[?&]adoptionDebug=1/.test(window.location.search)) {
       console.info('Cassin AI Hub adoption: report fields', model.fields, 'daily prompts in trend:', model.hasDailyPrompts, model);
