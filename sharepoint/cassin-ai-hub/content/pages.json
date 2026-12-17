@@ -31,6 +31,19 @@
         ]
       },
       {
+        "Template": "OneColumn",
+        "Emphasis": 0,
+        "Columns": [
+          [
+            {
+              "Type": "Hub",
+              "Section": "incentives",
+              "Optional": true
+            }
+          ]
+        ]
+      },
+      {
         "Template": "ThreeColumn",
         "Emphasis": 1,
         "Columns": [

@@ -3,10 +3,15 @@ import { SPHttpClient as Http } from '@microsoft/sp-http';
 
 import { AdoptionData, AdoptionError, HISTORY_LIST, withTimeout } from './adoptionData';
 import { SERVICE_AGENTS } from './creditsModel';
+import { LISTS } from './data';
+import { buildStandings, parseQuarter, type IHubAgent } from './incentivesModel';
 import {
-  addDays, buildAgents, cleanStore, emptyStore, mergeHits, normName, parseAuditRecord,
-  type CreditDays, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
+  addDays, buildAgents, cleanStore, emptyStore, firmDay, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
+  type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
+
+/** Two-digit month or day (the web part's ES2015 target has no padStart). */
+const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 
 // Everything the Agent usage page reads, all inside Cassin's Microsoft 365:
 //  - Microsoft Purview's audit log, searched through Microsoft Graph as the signed-in admin
@@ -21,6 +26,10 @@ import {
 //  - Names from Entra ID (User.Read.All), to show people's names rather than addresses.
 
 export const SAVINGS_LIST = 'Lists/AgentTimeSavings';
+/** The AI incentive program: settings, and the standings the home page shows. Everyone at the
+ *  firm can read it; owners and AI Hub Admins write it. */
+export const INCENTIVE_LIST = LISTS.incentives;
+const PROGRAM_START = '2026-12-01';
 const ITEM = 'agents';
 const FILE = 'agents.json';
 const FIRST_DAYS = 30;     // the first search covers the last 30 days
@@ -68,6 +77,9 @@ export class AgentsData {
     const base = { savingsUrl: `${this._webUrl}/${SAVINGS_LIST}`, savingsMissing: savingsRes.missing };
     // Only people who can write the history list (owners, AI Hub Admins) can save new counts.
     if (!stored?.canWrite) return { build, problem: null, ...base };
+    // The incentive standings on the home page follow the counts (and any change to the AI
+    // Agents list or the holidays), so they're worked out again on every admin visit.
+    this._saveStandings(store, names);
     const refresh = this._refresh(store, stored.itemId, savings, names, savingsRes.missing)
       .then(s => ({ build: s ? ((r?: { from: string; to: string }) => buildAgents(s, savings, names, credits, SERVICE_AGENTS, r)) : null, problem: null }))
       .catch(err => {
@@ -106,9 +118,10 @@ export class AgentsData {
       if (Date.now() - started > POLL_FOR_MS) return null;
       await sleep(POLL_MS);
     }
-    const hits = await this._records(p.queryId);
-    const merged = mergeHits({ ...s, pending: null }, p.start, p.end, hits);
+    const { hits, acts } = await this._records(p.queryId);
+    const merged = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
     await this._writeStore(merged, itemId);
+    this._saveStandings(merged, names);
     if (!noSavings) await this._addNewAgents(merged, savings).catch(err => console.warn('Cassin AI Hub agents: could not add new agents to the time savings list', err));
     console.info(`Cassin AI Hub agents: counted ${hits.length} agent records for ${p.start} to ${p.end}`);
     return merged;
@@ -153,9 +166,10 @@ export class AgentsData {
     }
   }
 
-  private async _records(id: string): Promise<IAgentHit[]> {
+  private async _records(id: string): Promise<{ hits: IAgentHit[]; acts: IActivity[] }> {
     const client = await this._client();
     const hits: IAgentHit[] = [];
+    const acts: IActivity[] = [];
     let next: string | undefined = `/security/auditLog/queries/${encodeURIComponent(id)}/records?$top=1000`;
     const seen = new Set<string>();
     let retried = false;
@@ -172,10 +186,13 @@ export class AgentsData {
         }
         throw this._explain(err);
       }
-      (page.value || []).forEach(r => { const h = parseAuditRecord(r); if (h) hits.push(h); });
+      (page.value || []).forEach(r => {
+        const h = parseAuditRecord(r); if (h) hits.push(h);
+        const a = parseActivity(r); if (a) acts.push(a);
+      });
       next = page['@odata.nextLink'];
     }
-    return hits;
+    return { hits, acts };
   }
 
   private async _names(): Promise<Map<string, string>> {
@@ -260,6 +277,79 @@ export class AgentsData {
       itemId: v.Id, name: String(v.Title), agentId: String(v.AgentId || ''), builtBy: String(v.BuiltBy || ''),
       minutes: typeof v.MinutesPerRun === 'number' && isFinite(v.MinutesPerRun) && v.MinutesPerRun >= 0 ? Math.min(v.MinutesPerRun, 10000) : null
     }));
+  }
+
+  // ---- the AI incentive program -------------------------------------------------
+
+  /** Works out the incentive standings and saves them for the home page. Never throws: the
+   *  Agent usage page doesn't depend on it. */
+  private _saveStandings(store: IAgentStore, names: Map<string, string>): void {
+    if (!store.through) return;
+    Promise.all([
+      this._hubAgents(),
+      this._incentiveSettings(),
+      new AdoptionData(this._factory, this._http, this._webUrl, this._webRelUrl).storedPeople().catch(() => null)
+    ]).then(([agents, settings, roster]) => {
+      const people = roster || store.users.filter(u => names.has(u)).map(u => ({ upn: u, name: names.get(u) || u }));
+      const standings = buildStandings({ store, people, agents, programStart: settings.programStart, holidays: settings.holidays, today: firmDay(new Date().toISOString()) });
+      return this._saveFile(INCENTIVE_LIST, 'standings', 'standings.json', JSON.stringify(standings));
+    }).then(() => console.info('Cassin AI Hub incentives: standings saved'))
+      .catch(err => console.warn('Cassin AI Hub incentives: standings not saved', err));
+  }
+
+  // AI Agents list: who built each agent, when the AI Committee listed it, top agent quarters.
+  private async _hubAgents(): Promise<IHubAgent[]> {
+    const select = 'Title,MicrosoftName,ListedOn,TopAgentQuarter,Builder/EMail,Builder/Title,Builder/Name';
+    const res = await this._http.get(`${this._listApi('Lists/AIAgents')}/items?$select=${select}&$expand=Builder&$top=500`, Http.configurations.v1,
+      { headers: { Accept: 'application/json;odata=nometadata' } });
+    if (!res.ok) throw new Error(`AI Agents list: ${res.status} (run the deploy script to add the incentive columns)`);
+    type Row = { Title?: string; MicrosoftName?: string | null; ListedOn?: string | null; TopAgentQuarter?: string | null; Builder?: { EMail?: string; Title?: string; Name?: string } | null };
+    const body = await res.json() as { value: Row[] };
+    return body.value.map(r => {
+      // The account name ends with the sign-in name (the UPN), which is what the audit log uses.
+      const login = String(r.Builder?.Name || '').split('|').pop() || '';
+      return {
+        title: String(r.Title || ''), msName: String(r.MicrosoftName || ''),
+        builderUpn: (login.indexOf('@') > 0 ? login : String(r.Builder?.EMail || '')).toLowerCase(),
+        builderName: String(r.Builder?.Title || ''),
+        listedOn: r.ListedOn ? firmDay(r.ListedOn) : null,
+        topQuarters: String(r.TopAgentQuarter || '').split(/[,;\n]/).map(q => parseQuarter(q)).filter((q): q is string => !!q)
+      };
+    }).filter(a => a.title);
+  }
+
+  // Program settings: the start date and firm holidays (dates as YYYY-MM-DD or M/D/YYYY).
+  private async _incentiveSettings(): Promise<{ programStart: string; holidays: string[] }> {
+    const res = await this._http.get(`${this._listApi(INCENTIVE_LIST)}/items?$select=Title,ProgramStart,FirmHolidays&$filter=Title eq 'settings'&$top=1`, Http.configurations.v1,
+      { headers: { Accept: 'application/json;odata=nometadata' } });
+    if (!res.ok) throw new Error(`AI Incentive Program list: ${res.status} (run the deploy script to add it)`);
+    const item = ((await res.json()) as { value: Array<{ ProgramStart?: string | null; FirmHolidays?: string | null }> }).value[0];
+    const text = String(item?.FirmHolidays || '');
+    const holidays: string[] = [];
+    (text.match(/\d{4}-\d{2}-\d{2}/g) || []).forEach(d => holidays.push(d));
+    (text.match(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/g) || []).forEach(d => {
+      const [m, day, y] = d.split('/');
+      holidays.push(`${y}-${pad2(m)}-${pad2(day)}`);
+    });
+    return { programStart: item?.ProgramStart ? firmDay(item.ProgramStart) : PROGRAM_START, holidays };
+  }
+
+  // Saves `text` as the attachment `file` of the item titled `title` (created if missing).
+  private async _saveFile(list: string, title: string, file: string, text: string): Promise<void> {
+    const api = this._listApi(list);
+    const headers = { Accept: 'application/json;odata=nometadata', 'Content-Type': 'application/json;odata=nometadata' };
+    const found = await this._http.get(`${api}/items?$select=Id&$filter=Title eq '${title}'&$top=1`, Http.configurations.v1, { headers: { Accept: 'application/json;odata=nometadata' } });
+    if (!found.ok) throw new Error(`${list}: ${found.status}`);
+    let id = ((await found.json()) as { value: Array<{ Id: number }> }).value[0]?.Id;
+    if (!id) {
+      const res = await this._http.post(`${api}/items`, Http.configurations.v1, { headers, body: JSON.stringify({ Title: title }) });
+      if (!res.ok) throw new Error(`${list}: ${res.status}`);
+      id = ((await res.json()) as { Id: number }).Id;
+    }
+    const files = `${api}/items(${id})/AttachmentFiles`;
+    let res = await this._http.post(`${files}('${file}')/$value`, Http.configurations.v1, { headers: { 'X-HTTP-Method': 'PUT' }, body: text });
+    if (!res.ok) res = await this._http.post(`${files}/add(FileName='${file}')`, Http.configurations.v1, { body: text });
+    if (!res.ok) throw new Error(`${list}: ${res.status}`);
   }
 
   // Agents seen for the first time go into the time savings list, so admins can fill in who

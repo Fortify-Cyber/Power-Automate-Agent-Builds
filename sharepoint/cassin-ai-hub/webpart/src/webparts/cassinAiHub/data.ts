@@ -1,4 +1,5 @@
 import { SPHttpClient, type SPHttpClientResponse } from '@microsoft/sp-http';
+import { cleanStandings, type IStandings } from './incentivesModel';
 
 // List items as the hub's lists store them (an empty link field comes back as null).
 // Deploy-CassinAIHub.ps1; keep the two in step.
@@ -62,7 +63,8 @@ export const LISTS = {
   feedback: 'Lists/HubFeedback',
   roadmap: 'Lists/AIRoadmap',
   waiting: 'Lists/WaitingOnCassin',
-  training: 'TrainingMaterials'
+  training: 'TrainingMaterials',
+  incentives: 'Lists/AIIncentiveProgram'
 } as const;
 
 // See AdoptionError: restore the prototype so instanceof works under ES5.
@@ -104,6 +106,22 @@ export class HubData {
   public training(): Promise<ITrainingFile[]> {
     return this._items<ITrainingFile>(LISTS.training,
       'Id,Title,FileLeafRef,FileRef,Session,MaterialType,SessionDate,Presenter,MaterialDescription', 'FSObjType eq 0', 'SessionDate desc,FileLeafRef');
+  }
+
+  /** The AI incentive program's standings, as the Agent usage page last saved them (null
+   *  before the first save). Throws ListNotFoundError before the deploy script adds the list. */
+  public async incentives(): Promise<IStandings | null> {
+    const path = `${this._webRelUrl.replace(/\/$/, '')}/${LISTS.incentives}`.replace(/'/g, "''");
+    const api = `${this._webUrl}/_api/web/GetList('${encodeURIComponent(path)}')`;
+    const opts = { headers: { Accept: 'application/json;odata=nometadata' } };
+    const res = await this._http.get(`${api}/items?$select=Id&$filter=Title eq 'standings'&$top=1`, SPHttpClient.configurations.v1, opts);
+    if (res.status === 404) throw new ListNotFoundError(LISTS.incentives);
+    if (!res.ok) throw new Error(`${LISTS.incentives}: HTTP ${res.status}`);
+    const item = ((await res.json()) as { value: Array<{ Id: number }> }).value[0];
+    if (!item) return null;
+    const file = await this._http.get(`${api}/items(${item.Id})/AttachmentFiles('standings.json')/$value`, SPHttpClient.configurations.v1, { headers: { Accept: 'application/json' } });
+    if (!file.ok) return null;
+    try { return cleanStandings(JSON.parse(await file.text())); } catch { return null; }
   }
 
   public agents(): Promise<IAgent[]> {

@@ -366,9 +366,33 @@ if (Test-ListEmpty $L) {
     }
     Write-Host "  added agents"
 }
+# AI incentive program (home page): who built an agent, when the AI Committee accepted it into
+# the hub, its name as Microsoft logs it (if different), and any quarter it was top agent.
+Add-HubField    $L "Builder" "Built by (Cassin)" "User" "UserSelectionMode=`"PeopleOnly`""
+Add-HubField    $L "ListedOn" "Listed on hub" "DateTime" "Format=`"DateOnly`""
+Add-HubField    $L "MicrosoftName" "Name in Microsoft 365" "Text"
+Add-HubField    $L "TopAgentQuarter" "Top agent of quarter" "Text"
+Set-HubView $L "Incentive program" @("LinkTitle", "AgentStatus", "Builder", "ListedOn", "TopAgentQuarter", "MicrosoftName") `
+    "<OrderBy><FieldRef Name=`"ListedOn`" Ascending=`"FALSE`" /></OrderBy>"
 Set-HubView $L "All agents" @("LinkTitle", "AgentStatus", "WhatItDoes", "HowToStart", "Expected", "Champion") `
     "<Where><Neq><FieldRef Name=`"AgentStatus`" /><Value Type=`"Choice`">Retired</Value></Neq></Where><OrderBy><FieldRef Name=`"ID`" /></OrderBy>" -Default
 Set-Formatter $L "AgentStatus" (New-Pill ([ordered]@{ "Live" = "#d7f0dd"; "Pilot" = "#d6e9f8"; "Up next" = "#efe7df" }))
+
+# ---- AI incentive program -------------------------------------------------
+# Settings (start date, firm holidays) and the standings the home page shows. The standings
+# are worked out on the Agent usage page whenever an admin opens it, and saved here as the
+# "standings" item's standings.json. Everyone reads; owners and AI Hub Admins write (section 4).
+Write-Step "AI Incentive Program"
+$L = "Lists/AIIncentiveProgram"
+New-HubList "AI Incentive Program" $L "Item" "Settings and standings for the AI incentive program on the hub's home page. Edit the 'settings' item: program start and firm holidays."
+Add-HubField  $L "ProgramStart" "Program start" "DateTime" "Format=`"DateOnly`""
+Add-NoteField $L "FirmHolidays" "Firm holidays (one per line: YYYY-MM-DD and a name)"
+Set-HubView $L "All items" @("LinkTitle", "ProgramStart", "FirmHolidays", "Modified") -Default
+$found = Get-PnPListItem -List $L -Query "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>settings</Value></Eq></Where></Query></View>" | Select-Object -First 1
+if (-not $found) {
+    Add-PnPListItem -List $L -Values @{ Title = "settings"; ProgramStart = "2026-12-01"; FirmHolidays = (Read-Content "incentive-holidays.json") -join "`n" } | Out-Null
+    Write-Host "  added the settings item (program start Dec 1, 2026; firm holidays to check)"
+}
 
 # ---- FAQ ------------------------------------------------------------------
 Write-Step "FAQ"
@@ -651,6 +675,19 @@ foreach ($L in "Lists/CopilotAdoptionHistory", "Lists/AgentTimeSavings") {
     }
 }
 Write-Host "  Copilot Adoption History and Agent Time Savings: owners and '$adminGroup' only"
+# AI Incentive Program: everyone reads the standings; only owners and AI Hub Admins change them
+# (members included, so the working group can't edit the leaderboard by mistake).
+$L = "Lists/AIIncentiveProgram"
+Set-PnPList -Identity $L -BreakRoleInheritance | Out-Null
+Set-PnPListPermission -Identity $L -Group $owners.Title -AddRole "Full Control" | Out-Null
+Set-PnPListPermission -Identity $L -Group $adminGroup -AddRole "Contribute" | Out-Null
+foreach ($g in $visitors.Title, $members.Title) {
+    foreach ($role in "Contribute", "Edit", "Full Control") {
+        try { Set-PnPListPermission -Identity $L -Group $g -RemoveRole $role | Out-Null } catch { }
+    }
+    Set-PnPListPermission -Identity $L -Group $g -AddRole "Read" | Out-Null
+}
+Write-Host "  AI Incentive Program: everyone reads; owners and '$adminGroup' edit"
 foreach ($L in "Lists/AIRoadmap", "Lists/WaitingOnCassin") {
     Set-PnPListPermission -Identity $L -Group $wgGroup -AddRole "Read" | Out-Null
 }

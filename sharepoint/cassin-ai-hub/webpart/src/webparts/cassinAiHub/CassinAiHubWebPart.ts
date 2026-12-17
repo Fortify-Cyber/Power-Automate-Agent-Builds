@@ -12,6 +12,8 @@ import { AdoptionData, AdoptionError, HISTORY_LIST } from './adoptionData';
 import { AdoptionView } from './adoptionView';
 import { AgentsData, SAVINGS_LIST, type IAgentsLoad } from './agentsData';
 import { AgentsView } from './agentsView';
+import { firmDay } from './agentsModel';
+import { incentives as renderIncentives } from './incentivesView';
 import type { IAdoption } from './adoptionModel';
 import { ProgramStatusView } from './programStatus';
 import * as R from './render';
@@ -36,7 +38,7 @@ import { ensureStyles } from './styles';
  * from lists only site owners and members can open.
  */
 export type Section = 'latestTip' | 'featuredPrompts' | 'promptLibrary' | 'fridayTips' |
-  'videos' | 'training' | 'agents' | 'faq' | 'myFeedback' | 'adoption' | 'agentUsage' | 'programStatus' | 'restrictedNav';
+  'videos' | 'training' | 'incentives' | 'agents' | 'faq' | 'myFeedback' | 'adoption' | 'agentUsage' | 'programStatus' | 'restrictedNav';
 
 export interface ICassinAiHubWebPartProps {
   section: Section;
@@ -50,6 +52,7 @@ const SECTIONS: Array<{ key: Section; text: string; list: string }> = [
   { key: 'fridayTips', text: 'All Friday tips', list: LISTS.tips },
   { key: 'videos', text: 'Demo videos', list: LISTS.videos },
   { key: 'training', text: 'Training materials (by session)', list: LISTS.training },
+  { key: 'incentives', text: 'AI incentive program (standings and leaderboard)', list: LISTS.incentives },
   { key: 'agents', text: 'Agents & tools', list: LISTS.agents },
   { key: 'faq', text: 'FAQ', list: LISTS.faq },
   { key: 'myFeedback', text: 'My feedback', list: LISTS.feedback },
@@ -157,6 +160,12 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         return this._data.videos().then(R.videos);
       case 'training':
         return this._data.training().then(rows => R.training(rows, web));
+      case 'incentives': {
+        // The signed-in person, as the audit log names them (their sign-in name), or their email.
+        const u = this.context.pageContext.user;
+        const me = [u.loginName, u.email].filter(Boolean).map(x => String(x).toLowerCase());
+        return this._data.incentives().then(s => renderIncentives(s, me, firmDay(new Date().toISOString())));
+      }
       case 'agents':
         return this._data.agents().then(R.agents);
       case 'faq':
@@ -199,7 +208,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
   // Site owners get a link to the underlying list, where content is added and edited.
   private _manageLink(): string {
     const section = SECTIONS.find(s => s.key === this.properties.section);
-    if (!section || section.key === 'adoption' || section.key === 'agentUsage' || section.key === 'programStatus' || section.key === 'restrictedNav' || !this.context.pageContext.web.permissions.hasPermission(SPPermission.manageLists)) return '';
+    if (!section || section.key === 'adoption' || section.key === 'agentUsage' || section.key === 'incentives' || section.key === 'programStatus' || section.key === 'restrictedNav' || !this.context.pageContext.web.permissions.hasPermission(SPPermission.manageLists)) return '';
     return `<p class="manage"><a href="${R.esc(this._data.listUrl(section.list))}">Owners: add or edit items in the list →</a></p>`;
   }
 

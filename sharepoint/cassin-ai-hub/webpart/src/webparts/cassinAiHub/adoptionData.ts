@@ -261,6 +261,17 @@ export class AdoptionData {
     return stored?.credits && !stored.credits.error ? stored.credits : null;
   }
 
+  /** Everyone in the last saved usage report who still works here, with names (the AI
+   *  incentive program's roster). */
+  public async storedPeople(): Promise<Array<{ upn: string; name: string }> | null> {
+    const stored = await this._readLatest();
+    if (!stored) return null;
+    const names = new Map(stored.directory.map(d => [d.upn.toLowerCase(), d.name]));
+    return currentRows(stored.usage28.rows, stored.directory)
+      .filter(r => r.upn.indexOf('@') > 0)
+      .map(r => ({ upn: r.upn.toLowerCase(), name: names.get(r.upn.toLowerCase()) || r.name || r.upn }));
+  }
+
   private async _readLatest(): Promise<IStoredAdoption | null> {
     const item = await this._latestItem();
     if (!item) return null;

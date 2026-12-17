@@ -32,7 +32,11 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 3;
+  cv: 4;
+  /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
+   *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
+  users: string[];
+  active: Record<string, number[]>;
   /** Set when earlier counts were thrown away: the first new search starts here. */
   recountFrom: string | null;
   /** The last UTC day counted, inclusive (YYYY-MM-DD); null before the first search. */
@@ -45,7 +49,8 @@ export interface IAgentStore {
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 3, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 4, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+
 
 const DAY = 864e5;
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -98,6 +103,44 @@ export function unnamed(id: string): string {
   return /^Copilot\.Studio\./i.test(id) ? `Copilot Studio app (…${tail})` : id;
 }
 
+/** The firm's calendar day (New York) of a UTC timestamp, YYYY-MM-DD. */
+export function firmDay(iso: string): string {
+  const t = Date.parse(iso);
+  if (!isFinite(t)) return '';
+  try { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); } catch { return new Date(t).toISOString().slice(0, 10); }
+}
+
+/** Someone used Copilot (any app or agent) on a firm day. */
+export interface IActivity { upn: string; day: string }
+
+/** Any Copilot interaction record → who and which firm day; null when it says neither. */
+export function parseActivity(rec: Row): IActivity | null {
+  const data = (rec.auditData ?? rec.AuditData ?? rec) as Row;
+  const when = s(rec.createdDateTime) || s(find(data, 'CreationTime'));
+  const upn = (s(rec.userPrincipalName) || s(find(data, 'UserId'))).toLowerCase();
+  if (!when || !upn || upn.indexOf('@') < 0) return null;
+  const day = firmDay(/Z$|[+-]\d\d:?\d\d$/.test(when) ? when : `${when}Z`);
+  return isDate(day) ? { upn, day } : null;
+}
+
+/** Adds who used Copilot on which day. Days are unions (a day can span two searches), so a
+ *  repeat is harmless. */
+export function mergeActivity(store: IAgentStore, acts: IActivity[]): IAgentStore {
+  const users = [...store.users];
+  const index = new Map(users.map((u, i) => [u, i]));
+  const active: Record<string, number[]> = { ...store.active };
+  const sets = new Map<string, Set<number>>();
+  acts.forEach(a => {
+    let i = index.get(a.upn);
+    if (i === undefined) { i = users.length; users.push(a.upn); index.set(a.upn, i); }
+    let set = sets.get(a.day);
+    if (!set) { set = new Set(active[a.day] || []); sets.set(a.day, set); }
+    set.add(i);
+  });
+  sets.forEach((set, day) => { active[day] = Array.from(set).sort((x, y) => x - y); });
+  return { ...store, users, active };
+}
+
 /** Puts a search's results for [start, end] into the store, replacing those days (so a repeat is harmless). */
 export function mergeHits(store: IAgentStore, start: string, end: string, hits: IAgentHit[]): IAgentStore {
   const days = { ...store.days };
@@ -126,13 +169,18 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 3) {
-    // Counted an older way (by agent id, so repeats; or without Copilot Studio apps): start
-    // again from the same first day.
+  if ((x as { cv?: unknown }).cv !== 4) {
+    // Counted an older way (by agent id, so repeats; without Copilot Studio apps; or without
+    // daily Copilot use for the incentive program): start again from the same first day.
     out.recountFrom = isDate(x.since) ? x.since : null;
     return out;
   }
   out.recountFrom = isDate(x.recountFrom) ? x.recountFrom : null;
+  out.users = (Array.isArray(x.users) ? x.users : []).map(u => s(u).toLowerCase()).filter(u => /^[^\s<>"']{1,200}$/.test(u));
+  Object.keys(x.active || {}).forEach(d => {
+    const v = (x.active as Record<string, unknown>)[d];
+    if (isDate(d) && Array.isArray(v)) out.active[d] = v.map(Number).filter(i => Number.isInteger(i) && i >= 0 && i < out.users.length);
+  });
   out.through = isDate(x.through) ? x.through : null;
   out.since = isDate(x.since) ? x.since : null;
   const p = x.pending;

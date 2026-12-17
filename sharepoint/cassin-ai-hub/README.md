@@ -137,6 +137,23 @@ How it counts:
 - **Time saved** is runs × the agent's **Minutes saved per run** in the Agent Time Savings list, labelled as an estimate. Fortify's starting estimates (`content/agent-time-savings.json`): Daily Digest 15, Email Filing Assistant 5, Closing Checklist Builder 60, Deal Intake and Issues List Builder 30, Researcher 30, Analyst 20, Writing Coach 5, Prompt Coach 3. Change a figure in the list and the page uses it for every run counted, past and future.
 - **Built by** comes from the same list. Microsoft's log says which agent was used, not who made it, so agents the page sees for the first time are added to the list with *Built by* and *Minutes* blank for you to fill in (the page shows them as *Not set* and *Add minutes* until then). If Microsoft names an agent differently from the list (for example "Daily Digest Agent"), the page adds a new row; copy the minutes to it and delete the old one.
 
+### 8c. AI incentive program on the home page
+The home page shows the AI incentive program (started December 1, 2026) to everyone: each person's own standing (their progress this month, their awards with amounts, their agents), a **leaderboard of awards** for the firm (no dollar amounts), the agents still in their first 60 days, and the rules.
+
+How each award is worked out:
+- **Power user ($10 a month):** Copilot used at least once on every working day of the month (Monday to Friday, firm holidays excepted), from Microsoft Purview's audit log of Copilot use, any app or agent, by New York date. Approved time off isn't tracked.
+- **Hub listing ($25, up to two per person per quarter):** agents in the **AI Agents** list with **Built by (Cassin)** and **Listed on hub** filled in.
+- **Colleague adoption ($100 once per agent):** five colleagues (not the builder) each use the listed agent at least twice within 60 days of its listing, from the Agent usage counts. If Microsoft names the agent differently from its hub title, put Microsoft's name in **Name in Microsoft 365** (Agent usage shows it).
+- **Top agent of the quarter ($250):** type the quarter, e.g. `2026 Q4`, in the agent's **Top agent of quarter** column.
+
+What admins do:
+1. Upload the web part (1.10 or later) and run the deploy script with `-RebuildPage Hub-Home` to add the section to Home. It adds the AI Agents columns (view **Incentive program**) and the **AI Incentive Program** list (everyone reads; owners and AI Hub Admins edit).
+2. Check the **firm holidays** on the AI Incentive Program list's **settings** item (one per line, `YYYY-MM-DD` and a name; a starting list for Dec 2026 to Dec 2027 is filled in) and the **Program start**.
+3. When the AI Committee accepts an agent: in AI Agents, set **Built by (Cassin)** and **Listed on hub**. Each quarter, set **Top agent of quarter** on the winner.
+4. The standings are worked out whenever an admin opens **Agent usage**, so AI Admin's weekly visit keeps them current. After uploading 1.10 the Agent usage counts are recounted once (to add day-by-day Copilot use), so the standings appear after that recount, one or two AI Admin visits.
+
+The standings list holds only what the board shows: per person, this month's working-day counts and the awards. No dates of use, prompts or content.
+
 ### 9. AI Program status for the working group (5 min, once)
 The roadmap that lived in Notion ("Cassin & Cassin × Fortify — AI Program Status") is now on the hub, for the AI Working Group only. The firm keeps seeing only what's ready on Agents & Tools.
 
