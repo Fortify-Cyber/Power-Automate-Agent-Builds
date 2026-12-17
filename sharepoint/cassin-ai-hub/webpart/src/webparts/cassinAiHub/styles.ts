@@ -62,6 +62,17 @@ export const CSS = `
 .cah .inc-rules summary { cursor:pointer; font-weight:600; color:var(--navy); }
 .cah .inc-rules li { margin:6px 0; font-size:14.5px; }
 .cah .inc-empty { color:var(--muted); }
+.cah .inc-mini { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin:10px 0; }
+.cah .inc-mini .v { font:300 26px/1.2 var(--serif); }
+.cah .inc-mini .v small { font:400 13px var(--sans); color:var(--faint); }
+.cah .inc-mini .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+.cah .inc-mini .inc-stage { font:600 14px var(--sans); }
+.cah .inc-stage { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.cah .inc-stage i { width:10px; height:10px; border-radius:2px; background:var(--c); }
+.cah .inc-board .n { text-align:right; font-variant-numeric:tabular-nums; }
+.cah .inc-awardboard { margin-top:18px; }
+.cah .inc-wait { margin:16px 0 0; }
+@media (max-width: 640px) { .cah .inc-mini { grid-template-columns:repeat(2,1fr); } }
 @media (max-width: 900px) { .cah .inc-grid { grid-template-columns:1fr; } }
 .cah .tr-head { padding:16px 20px 12px; border-bottom:1px solid var(--line); background:var(--soft); }
 .cah .tr-head h3 { margin:0 0 2px; }

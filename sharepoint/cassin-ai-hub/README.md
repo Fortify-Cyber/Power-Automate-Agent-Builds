@@ -140,6 +140,8 @@ How it counts:
 ### 8c. AI incentive program on the home page
 The home page shows the AI incentive program (started December 1, 2026) to everyone: each person's own standing (their progress this month, their awards with amounts, their agents), a **leaderboard of awards** for the firm (no dollar amounts), the agents still in their first 60 days, and the rules.
 
+**Copilot leaderboard (where everyone is today).** At the top of the section, each person sees their own Copilot use over the last 28 days (stage, rank, active days, prompts, and how many more days reach the next stage) next to a leaderboard of everyone with some use: the same Microsoft usage report as the Copilot adoption page. It's saved to the AI Incentive Program list (as `usage.json`) whenever AI Admin opens **Copilot adoption**, so it's current from that visit on. People with no Copilot use in the last 28 days aren't listed.
+
 How each award is worked out:
 - **Power user ($10 a month):** Copilot used at least once on every working day of the month (Monday to Friday, firm holidays excepted), from Microsoft Purview's audit log of Copilot use, any app or agent, by New York date. Approved time off isn't tracked.
 - **Hub listing ($25, up to two per person per quarter):** agents in the **AI Agents** list with **Built by (Cassin)** and **Listed on hub** filled in.

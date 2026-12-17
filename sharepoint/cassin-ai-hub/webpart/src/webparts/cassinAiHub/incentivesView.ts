@@ -1,5 +1,6 @@
 import { esc } from './render';
-import { AWARD, RULES, quarterLabel, totals, type IStandingPerson, type IStandings } from './incentivesModel';
+import { AWARD, RULES, quarterLabel, totals, type IStandingPerson, type IStandings, type IUsageBoard } from './incentivesModel';
+import { STAGES } from './adoptionModel';
 
 /** Two-digit month or day (the web part's ES2015 target has no padStart). */
 const pad2 = (v: string | number): string => `0${v}`.slice(-2);
@@ -15,29 +16,67 @@ const money = (v: number): string => `$${v.toLocaleString('en-US')}`;
 const daysBetween = (a: string, b: string): number => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const nextMonthName = (m: string): string => { const [y, mo] = m.split('-').map(Number); return monthName(`${mo === 12 ? y + 1 : y}-${pad2(mo === 12 ? 1 : mo + 1)}`); };
 
-export function incentives(s: IStandings | null, me: string[], today: string): string {
-  if (!s) {
-    return `<section class="inc"><div class="inc-head"><h2>AI incentive program</h2></div>
-      <p class="inc-empty">Standings appear here after the next weekly update.</p>${rules(null)}</section>`;
-  }
-  const mine = s.people.find(p => me.indexOf(p.upn) >= 0) || null;
-  const updated = /^\d{4}-\d{2}-\d{2}/.test(s.updatedAt) ? shortDate(s.updatedAt.slice(0, 10)) : '';
+const rank = (u: IUsageBoard): IUsageBoard['people'] => [...u.people].sort((a, b) =>
+  (b.days ?? -1) - (a.days ?? -1) || (b.prompts ?? -1) - (a.prompts ?? -1) || a.name.localeCompare(b.name));
+
+const stageChip = (st: number): string => `<span class="inc-stage" style="--c:${STAGES[st].color}"><i></i>${STAGES[st].label}</span>`;
+
+export function incentives(s: IStandings | null, u: IUsageBoard | null, me: string[], today: string): string {
+  const mine = s ? s.people.find(p => me.indexOf(p.upn) >= 0) || null : null;
+  const updated = s && /^\d{4}-\d{2}-\d{2}/.test(s.updatedAt) ? shortDate(s.updatedAt.slice(0, 10)) : '';
+  const head = [u?.refresh ? `Copilot use up to ${shortDate(u.refresh)}` : '', updated ? `awards updated ${updated}` : ''].filter(Boolean).join(' · ');
   return `<section class="inc">
-    <div class="inc-head"><h2>AI incentive program</h2>
-      <p>${updated ? `Updated ${updated}` : ''}${s.coveredThrough ? ` · Copilot use counted through ${shortDate(s.coveredThrough)}` : ''}</p></div>
+    <div class="inc-head"><h2>AI incentive program</h2>${head ? `<p>${head.charAt(0).toUpperCase() + head.slice(1)}</p>` : ''}</div>
     <div class="inc-grid">
-      <div class="inc-card">${standing(s, mine, today)}</div>
-      <div class="inc-card">${board(s, mine)}</div>
+      <div class="inc-card">${you(u, me)}${s ? standing(s, mine, today) : ''}</div>
+      <div class="inc-card">${u ? usageBoard(u, me) : '<h3>Copilot leaderboard</h3><p class="inc-muted">Appears the next time AI Admin opens the Copilot adoption page.</p>'}</div>
     </div>
-    ${running(s, today)}
+    ${s ? `<div class="inc-card inc-awardboard">${board(s, mine)}</div>${running(s, today)}`
+      : '<p class="inc-muted inc-wait">Award standings (power-user months, agents listed, colleague adoptions) appear here after the next weekly update.</p>'}
     ${rules(s)}
   </section>`;
+}
+
+// ---- the signed-in person's Copilot use, last 28 days (Microsoft's usage report)
+function you(u: IUsageBoard | null, me: string[]): string {
+  if (!u) return '<h3>Your Copilot use</h3><p class="inc-muted">Appears the next time AI Admin opens the Copilot adoption page.</p>';
+  const ranked = rank(u);
+  const i = ranked.findIndex(p => me.indexOf(p.upn) >= 0);
+  if (i < 0) return '<h3>Your Copilot use</h3><p class="inc-muted">No Copilot use in the last 28 days yet. Try a prompt from the Prompt Library to get on the board.</p>';
+  const p = ranked[i];
+  const mini = (v: string, k: string): string => `<div><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  return `<h3>Your Copilot use</h3><p class="inc-muted">Last 28 days</p>
+    <div class="inc-mini">${mini(p.stage !== null ? stageChip(p.stage) : '–', 'Stage')}${mini(`${i + 1}<small> of ${ranked.length}</small>`, 'Rank')}
+      ${mini(p.days !== null ? String(p.days) : '–', 'Active days')}${mini(p.prompts !== null ? p.prompts.toLocaleString('en-US') : '–', 'Prompts')}</div>
+    ${p.stage !== null && p.stage < 4 ? `<p class="inc-muted">${nextStage(p.stage, p.days)}</p>` : p.stage === 4 ? '<p class="inc-ok">Power user: Copilot just about every working day.</p>' : ''}`;
+}
+
+function nextStage(st: number, days: number | null): string {
+  const need = [1, 6, 12, 18][st];
+  const more = days !== null ? need - days : 0;
+  return more > 0 ? `${more} more active day${more === 1 ? '' : 's'} in a 28-day stretch reaches ${STAGES[st + 1].label} (${STAGES[st + 1].range}).` : '';
+}
+
+// ---- everyone's Copilot use, last 28 days: the "where am I" board
+function usageBoard(u: IUsageBoard, me: string[]): string {
+  const ranked = rank(u);
+  const meIndex = ranked.findIndex(p => me.indexOf(p.upn) >= 0);
+  const show = ranked.slice(0, 20);
+  if (meIndex >= 20) show.push(ranked[meIndex]);
+  const counts = STAGES.map((_, i) => ranked.filter(p => p.stage === i).length);
+  return `<h3>Copilot leaderboard</h3>
+    <p class="inc-muted">Last 28 days, by active days then prompts. ${counts[4]} Power, ${counts[3]} Habitual, ${counts[2]} Developing, ${counts[1]} Beginner.</p>
+    <div class="inc-scroll"><table class="inc-board"><thead><tr><th>#</th><th>Name</th><th>Stage</th><th class="n">Active days</th><th class="n">Prompts</th></tr></thead>
+    <tbody>${show.map(p => `<tr${me.indexOf(p.upn) >= 0 ? ' class="me"' : ''}><td>${ranked.indexOf(p) + 1}</td><td>${esc(p.name)}</td>
+      <td>${p.stage !== null ? stageChip(p.stage) : '–'}${p.via ? ' <span class="inc-muted" title="Days using Cowork count too">(Cowork)</span>' : ''}</td>
+      <td class="n">${p.days ?? '–'}</td><td class="n">${p.prompts !== null ? p.prompts.toLocaleString('en-US') : '–'}</td></tr>`).join('')}</tbody></table></div>
+    ${ranked.length > show.length ? `<p class="inc-muted">Top 20 of ${ranked.length} people using Copilot.</p>` : ''}`;
 }
 
 // ---- the signed-in person: this month, their awards (with dollars), their agents
 function standing(s: IStandings, p: IStandingPerson | null, today: string): string {
   if (!p) {
-    return `<h3>Your standing</h3><p class="inc-muted">You're not in the standings yet. They include everyone with a Microsoft 365 Copilot licence and update weekly; if you've just been given Copilot, you'll appear after the next update.</p>`;
+    return '<h4>Awards</h4><p class="inc-muted">Not in the award standings yet. They include everyone with a Microsoft 365 Copilot licence and update weekly.</p>';
   }
   const m = p.month, month = monthName(s.month);
   let progress = '';
@@ -63,8 +102,7 @@ function standing(s: IStandings, p: IStandingPerson | null, today: string): stri
       : `Closed at ${a.colleagues} of ${RULES.colleagues} colleagues`;
     return `<li><b>${esc(a.title)}</b><span>Listed ${shortDate(a.listedOn)}${a.listing === 'limit' ? ' (over the two-a-quarter limit)' : ''} · ${adoption}${a.top.length ? ` · Top agent ${a.top.map(quarterLabel).join(', ')}` : ''}</span></li>`;
   }).join('')}</ul>` : '';
-  return `<h3>Your standing</h3>
-    <h4>Power user: ${month}</h4>${progress}
+  return `<h4>Power user: ${month}</h4>${progress}
     <h4>Your awards</h4>${awards}
     ${agentList}`;
 }
@@ -75,7 +113,7 @@ function board(s: IStandings, me: IStandingPerson | null): string {
     .filter(r => r.p.awards.length || r.onTrack)
     .sort((a, b) => b.t.all - a.t.all || b.t.count.power - a.t.count.power || Number(b.onTrack) - Number(a.onTrack) || a.p.name.localeCompare(b.p.name));
   const onTrack = rows.filter(r => r.onTrack).length;
-  const head = `<h3>Leaderboard</h3><p class="inc-muted">${onTrack ? `<b>${onTrack}</b> ${onTrack === 1 ? 'person is' : 'people are'} on track for ${monthName(s.month)}'s power-user award.` : `Use Copilot every working day this month to get on the board.`} Awards since ${shortDate(s.programStart)}.</p>`;
+  const head = `<h3>Award board</h3><p class="inc-muted">${onTrack ? `<b>${onTrack}</b> ${onTrack === 1 ? 'person is' : 'people are'} on track for ${monthName(s.month)}'s power-user award.` : `Use Copilot every working day this month to get on the board.`} Awards since ${shortDate(s.programStart)}.</p>`;
   if (!rows.length) return `${head}<p class="inc-muted">No awards yet. The first power-user awards are made when ${monthName(s.month)} ends.</p>`;
   const top = rows.slice(0, 15);
   const meIndex = me ? rows.findIndex(r => r.p.upn === me.upn) : -1;

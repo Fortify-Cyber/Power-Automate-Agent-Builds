@@ -17,6 +17,7 @@
 // the awards earned. No dates of use, prompts or content.
 
 import { addDays, normName, type IAgentStore } from './agentsModel';
+import type { IAdoption } from './adoptionModel';
 
 /** Two-digit month or day (the web part's ES2015 target has no padStart). */
 const pad2 = (v: string | number): string => `0${v}`.slice(-2);
@@ -186,6 +187,39 @@ export function totals(p: IStandingPerson, quarter: string): { all: number; quar
   let all = 0, q = 0;
   p.awards.forEach(a => { count[a.kind]++; all += a.amount; if (a.quarter === quarter) q += a.amount; });
   return { all, quarter: q, count };
+}
+
+// ---- the Copilot leaderboard ------------------------------------------------------
+
+/** Everyone's Copilot use over the last 28 days, from Microsoft's usage report (the same as the
+ *  Copilot adoption page). Saved for the home page when AI Admin opens Copilot adoption.
+ *  Only people with some use are included. */
+export interface IUsageBoard {
+  v: 1; savedAt: string;
+  /** Microsoft's data is up to this day. */
+  refresh: string | null;
+  people: Array<{ upn: string; name: string; stage: number | null; days: number | null; prompts: number | null; via: boolean }>;
+}
+
+export function makeUsageBoard(m: IAdoption): IUsageBoard {
+  return {
+    v: 1, savedAt: new Date().toISOString(), refresh: m.refresh,
+    people: m.people.filter(p => (p.days || 0) > 0 || (p.prompts || 0) > 0 || p.credits !== null)
+      .map(p => ({ upn: p.upn.toLowerCase(), name: p.name, stage: p.stage, days: p.days, prompts: p.prompts, via: p.viaCredits }))
+  };
+}
+
+export function cleanUsageBoard(raw: unknown): IUsageBoard | null {
+  const x = raw as Partial<IUsageBoard> | null;
+  if (!x || x.v !== 1 || !Array.isArray(x.people)) return null;
+  const n = (v: unknown, max: number): number | null => { const k = Number(v); return v === null || v === undefined || !isFinite(k) || k < 0 ? null : Math.min(Math.round(k), max); };
+  return {
+    v: 1, savedAt: typeof x.savedAt === 'string' ? x.savedAt.slice(0, 40) : '', refresh: isDate(x.refresh) ? x.refresh : null,
+    people: x.people.slice(0, 2000).filter(p => p && typeof p.upn === 'string').map(p => ({
+      upn: String(p.upn).toLowerCase().slice(0, 200), name: typeof p.name === 'string' ? p.name.slice(0, 200) : String(p.upn),
+      stage: n(p.stage, 4), days: n(p.days, 31), prompts: n(p.prompts, 1e6), via: p.via === true
+    }))
+  };
 }
 
 /** The saved standings come from a list admins can edit: keep only well-formed values. */

@@ -132,6 +132,8 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         const section = SECTIONS.find(s => s.key === this.properties.section);
         const isAdoption = err instanceof AdoptionError || (err as { isAdoptionError?: boolean })?.isAdoptionError === true;
         const msg = isAdoption ? this._adoptionMessage(err as AdoptionError)
+          : err instanceof ListNotFoundError && section?.key === 'incentives'
+          ? 'The AI incentive program isn\'t set up on this site yet. A site owner runs the hub\'s deploy script to add it.'
           : err instanceof ListNotFoundError
           ? `Couldn't find the ${section?.list.replace('Lists/', '')} list on this site. This web part only works on the Cassin AI Hub site.`
           : "Couldn't load this section. Refresh the page; if it keeps happening, tell the AI Working Group.";
@@ -164,7 +166,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         // The signed-in person, as the audit log names them (their sign-in name), or their email.
         const u = this.context.pageContext.user;
         const me = [u.loginName, u.email].filter(Boolean).map(x => String(x).toLowerCase());
-        return this._data.incentives().then(s => renderIncentives(s, me, firmDay(new Date().toISOString())));
+        return this._data.incentives().then(d => renderIncentives(d.standings, d.usage, me, firmDay(new Date().toISOString())));
       }
       case 'agents':
         return this._data.agents().then(R.agents);

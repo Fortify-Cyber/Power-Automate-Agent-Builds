@@ -5,6 +5,9 @@ import {
   buildAdoption, cleanStored, currentRows, makeSnapshot, parseCsv, parseTrend, parseUsage,
   type IAdoption, type IDirectoryUser, type ISnapshot, type IStoredAdoption, type IUsageReport, type ITrendPoint, type Row
 } from './adoptionModel';
+import { LISTS } from './data';
+import { makeUsageBoard } from './incentivesModel';
+import { saveListFile } from './listFiles';
 import { parseBalance, parseServiceRecords, parseUserRecords, sumUsers, type ICreditsRaw, type ICreditUser } from './creditsModel';
 
 // Everything the adoption page reads, all inside Cassin's Microsoft 365:
@@ -139,15 +142,25 @@ export class AdoptionData {
     }
     const credits = this._credits(stored?.credits || null).then(async raw => {
       // A slow or failed read keeps the last good figures rather than replacing them with an error.
-      if (raw.error === 'other' && stored?.credits && !stored.credits.error) return null;
+      if (raw.error === 'other' && stored?.credits && !stored.credits.error) { if (canSave) this._saveBoard(model); return null; }
       if (canSave) {
         await withTimeout(this._saveLatest({ ...live, credits: raw }, model.refresh as string, true), 30e3, 'SharePoint').catch(err => {
           console.warn('Cassin AI Hub: could not save the credits for other admins', err);
         });
       }
-      return buildAdoption({ ...live, credits: raw, snapshots });
-    }).catch(err => { console.warn('Cassin AI Hub credits', err); return null; });
+      const full = buildAdoption({ ...live, credits: raw, snapshots });
+      if (canSave) this._saveBoard(full);
+      return full;
+    }).catch(err => { console.warn('Cassin AI Hub credits', err); if (canSave) this._saveBoard(model); return null; });
     return { model, saved, source: 'live', shared, credits };
+  }
+
+  /** The home page's Copilot leaderboard: everyone's last 28 days (stage includes Cowork, so
+   *  it's saved once the credits are in). Never throws. */
+  private _saveBoard(m: IAdoption): void {
+    saveListFile(this._http, this._webUrl, this._webRelUrl, LISTS.incentives, 'usage', 'usage.json', JSON.stringify(makeUsageBoard(m)))
+      .then(() => console.info('Cassin AI Hub: Copilot leaderboard saved for the home page'))
+      .catch(err => console.warn('Cassin AI Hub: Copilot leaderboard not saved (is the AI Incentive Program list there?)', err));
   }
 
   private async _live(): Promise<ILive> {
