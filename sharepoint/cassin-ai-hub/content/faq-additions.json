@@ -17,12 +17,13 @@
   {
     "Title": "Can Copilot find my comments from prior deals with the same opposing counsel?",
     "Topic": "Getting better results",
-    "Answer": "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot Chat searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions, so it finds only documents you can open.",
+    "Answer": "Yes. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot Chat searches NetDocs through the firm's NetDocuments connector, including each document's version history and prior redlines, so it can show what you asked for and whether the final version kept it. It uses your own NetDocs permissions. For comments that went by email, use Find my prior comments with the same opposing counsel.",
     "Was": {
       "Answer": [
         "Yes, for comments that went by email: use Find my prior comments with the same opposing counsel in the Prompt Library. Copilot doesn't search NetDocs, so for redlines saved there, download a few and use Compare my comments across prior redlines.",
         "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions, so it finds only documents you can open.",
-        "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, open the NetDocuments agent in Copilot (under Agents in the left pane) and use Find my prior redlines in NetDocs. It searches with your own NetDocs permissions, so it finds only documents you can open."
+        "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, open the NetDocuments agent in Copilot (under Agents in the left pane) and use Find my prior redlines in NetDocs. It searches with your own NetDocs permissions, so it finds only documents you can open.",
+        "Yes. For comments that went by email, use Find my prior comments with the same opposing counsel in the Prompt Library. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot Chat searches NetDocs through the firm's NetDocuments connector, with your own NetDocs permissions, so it finds only documents you can open."
       ]
     }
   }
