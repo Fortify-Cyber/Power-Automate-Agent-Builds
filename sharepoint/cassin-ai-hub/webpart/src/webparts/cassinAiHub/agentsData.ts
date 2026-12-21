@@ -6,7 +6,7 @@ import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
-  addDays, APP_LAUNCH, buildAgents, cleanStore, emptyStore, firmDay, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
+  addDays, APP_LAUNCH, baseName, buildAgents, cleanStore, emptyStore, firmDay, isMicrosoftTool, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
   type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
 
@@ -108,8 +108,8 @@ export class AgentsData {
         const end = addDays(start, MAX_WINDOW - 1) < lastFull ? addDays(start, MAX_WINDOW - 1) : lastFull;
         // Two searches, because Microsoft's filters narrow each other: Copilot interactions
         // (agents and plugins), and app opens (apps built in Microsoft Frontier).
-        const [queryId, appQueryId] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
-        s = { ...s, pending: { queryId, appQueryId, start, end, createdAt: new Date().toISOString() } };
+        const [queryId, app] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
+        s = { ...s, pending: { queryId, appQueryId: app.id, appProblem: app.problem, start, end, createdAt: new Date().toISOString() } };
         id = await this._writeStore(s, id);
         changed = true;
       }
@@ -117,12 +117,17 @@ export class AgentsData {
       const ready = await this._waitFor(p, s, id, started);
       if (!ready) return s;   // still searching: the page shows the dates it is waiting on
       const { hits, acts } = await this._records(p.queryId);
+      let appRecords = 0, appHits: IAgentHit[] = [];
       if (ready.app) {
         const apps = await this._records(ready.app);
+        appRecords = apps.count;
+        appHits = apps.hits.filter(h => h.app);
         apps.hits.forEach(h => hits.push(h));
         apps.acts.forEach(a => acts.push(a));
       }
       s = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
+      // What the app-open search found, for the page: opens counted, before repeats within a minute are merged.
+      s = { ...s, apps: { start: p.start, end: p.end, records: appRecords, opens: appHits.length, problem: ready.app ? null : (ready.problem || p.appProblem || 'Microsoft did not run the search') } };
       changed = true;
       await this._writeStore(s, id);
       this._saveStandings(s, names);
@@ -134,17 +139,19 @@ export class AgentsData {
 
   /** Waits for a pending search (both parts). Resolves to the app-open search id to read (or
    *  null without one) once done, or null when the page has waited POLL_FOR_MS. */
-  private async _waitFor(p: NonNullable<IAgentStore['pending']>, s: IAgentStore, id: number | null, started: number): Promise<{ app: string | null } | null> {
+  private async _waitFor(p: NonNullable<IAgentStore['pending']>, s: IAgentStore, id: number | null, started: number): Promise<{ app: string | null; problem?: string } | null> {
     let app = p.appQueryId || null;
+    let problem: string | undefined;
     for (;;) {
       const status = await this._status(p.queryId);
       let appStatus = app ? await this._status(app) : 'succeeded';
       if (appStatus === 'failed' || appStatus === 'cancelled' || appStatus === 'gone') {
         // App opens are a Microsoft preview: count agents and plugins without them this time.
         console.warn(`Cassin AI Hub tools: the app-open search ended as "${appStatus}"; counting without app opens for ${p.start} to ${p.end}`);
+        problem = `Microsoft's search ended as "${appStatus}"`;
         app = null; appStatus = 'succeeded';
       }
-      if (status === 'succeeded' && appStatus === 'succeeded') return { app };
+      if (status === 'succeeded' && appStatus === 'succeeded') return { app, problem };
       if (status === 'failed' || status === 'cancelled' || status === 'gone' ||
           (Date.now() - Date.parse(p.createdAt) > 24 * 3600e3)) {
         // Start again on the next visit.
@@ -185,7 +192,7 @@ export class AgentsData {
   }
 
   /** The app-open search; null when Microsoft won't run it (the record type is a preview). */
-  private async _startAppSearch(start: string, end: string): Promise<string | null> {
+  private async _startAppSearch(start: string, end: string): Promise<{ id: string | null; problem: string | null }> {
     try {
       const client = await this._client();
       const res = await withTimeout(client.api('/security/auditLog/queries').post({
@@ -194,10 +201,11 @@ export class AgentsData {
         filterEndDateTime: `${addDays(end, 1)}T00:00:00Z`,
         operationFilters: [APP_LAUNCH]
       }) as Promise<{ id?: string }>, CALL_MS, 'Microsoft Graph');
-      return res?.id || null;
+      return res?.id ? { id: res.id, problem: null } : { id: null, problem: 'Microsoft returned no search id' };
     } catch (err) {
       console.warn('Cassin AI Hub tools: could not start the app-open search; counting agents and plugins only', err);
-      return null;
+      const e = err as { message?: string; statusCode?: number };
+      return { id: null, problem: `Microsoft wouldn't start the search${e?.statusCode ? ` (${e.statusCode})` : ''}: ${String(e?.message || err).slice(0, 200)}` };
     }
   }
 
@@ -212,10 +220,11 @@ export class AgentsData {
     }
   }
 
-  private async _records(id: string): Promise<{ hits: IAgentHit[]; acts: IActivity[] }> {
+  private async _records(id: string): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number }> {
     const client = await this._client();
     const hits: IAgentHit[] = [];
     const acts: IActivity[] = [];
+    let count = 0;
     let next: string | undefined = `/security/auditLog/queries/${encodeURIComponent(id)}/records?$top=1000`;
     const seen = new Set<string>();
     let retried = false;
@@ -232,13 +241,14 @@ export class AgentsData {
         }
         throw this._explain(err);
       }
+      count += (page.value || []).length;
       (page.value || []).forEach(r => {
         const h = parseAuditRecord(r); if (h) hits.push(h);
         const a = parseActivity(r); if (a) acts.push(a);
       });
       next = page['@odata.nextLink'];
     }
-    return { hits, acts };
+    return { hits, acts, count };
   }
 
   private async _names(): Promise<Map<string, string>> {
@@ -407,9 +417,10 @@ export class AgentsData {
     for (const key of Object.keys(store.agents)) {
       const a = store.agents[key];
       if (a.id && byId.has(a.id.toLowerCase())) continue;
-      const match = byName.get(normName(a.name));
+      // An app is the same tool as a listed agent of its name ("Deal Checklist (app)" → "Deal Checklist").
+      const match = byName.get(normName(a.name)) || byName.get(normName(baseName(a.name)));
       if (match) {
-        if (a.id && !match.agentId && match.itemId) {
+        if (a.id && !match.agentId && match.itemId && key.indexOf('app:') !== 0) {
           await this._http.post(`${api}/items(${match.itemId})`, Http.configurations.v1,
             { headers: { ...headers, 'X-HTTP-Method': 'MERGE', 'IF-MATCH': '*' }, body: JSON.stringify({ AgentId: a.id }) });
           match.agentId = a.id;
@@ -417,8 +428,10 @@ export class AgentsData {
         continue;
       }
       // Apps logged without a name get "Copilot Studio app (…id)": rename the row to name it.
-      const res = await this._http.post(`${api}/items`, Http.configurations.v1, { headers, body: JSON.stringify({ Title: a.name.slice(0, 255), AgentId: a.id }) });
-      if (res.ok) savings.push({ name: a.name, agentId: a.id, builtBy: '', minutes: null });
+      const name = baseName(a.name).slice(0, 255);
+      const builtBy = isMicrosoftTool(name, '') ? 'Microsoft' : '';
+      const res = await this._http.post(`${api}/items`, Http.configurations.v1, { headers, body: JSON.stringify({ Title: name, AgentId: a.id, ...(builtBy ? { BuiltBy: builtBy } : {}) }) });
+      if (res.ok) { const row = { name, agentId: a.id, builtBy, minutes: null }; savings.push(row); byName.set(normName(name), row); }
     }
   }
 }

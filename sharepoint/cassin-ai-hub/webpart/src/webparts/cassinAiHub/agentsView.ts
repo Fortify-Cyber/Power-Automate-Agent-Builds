@@ -24,6 +24,7 @@ export class AgentsView {
   private _range: { key: RangeKey; from?: string; to?: string } = { key: '28' };
   private _v: IAgentsView;
   private _searching = false;
+  private _msOpen = false;
 
   public constructor(private _build: AgentsBuild, private _problem: AdoptionError | null,
                      private readonly _links: { savingsUrl: string; savingsMissing: boolean }, searching: boolean) {
@@ -50,7 +51,7 @@ export class AgentsView {
     return `<div class="ah ag">
       <div class="ah-head"><div class="ah-lock">🔒 Visible to AI Hub Admins only</div></div>
       ${this._status()}
-      ${this._v.rows.length ? this._picker() + this._tiles() + this._table() : this._empty()}
+      ${this._v.rows.length || this._v.msRows.length ? this._picker() + this._tiles() + this._table() + this._msTable() : this._empty()}
       ${this._note()}
     </div>`;
   }
@@ -71,6 +72,7 @@ export class AgentsView {
     const t = e.target as HTMLElement;
     const rg = rangeEvent(e, 'ag');
     if (rg) { this._setRange(rg); return true; }
+    if (t.closest('[data-ag-ms]')) { this._msOpen = !this._msOpen; this._redraw(); return true; }
     const sort = t.closest<HTMLElement>('[data-ag-sort]');
     if (sort) {
       const key = sort.getAttribute('data-ag-sort') as SortKey;
@@ -126,6 +128,9 @@ export class AgentsView {
     if (this._links.savingsMissing) {
       out.push('<div class="ah-warn">The Tool Time Savings list isn\'t on this site yet, so time saved and "built by" can\'t be shown. Run the deploy script again to add it.</div>');
     }
+    if (v.apps && v.apps.problem) {
+      out.push(`<div class="ah-warn">App opens (apps built in Microsoft Frontier, such as Deal Checklist) aren't counted for ${shortDate(v.apps.start)} to ${longDate(v.apps.end)}: Microsoft's audit search for them didn't run, so those days count agents and plugins only.<p class="detail">Microsoft's reply: <code>${esc(v.apps.problem)}</code></p></div>`);
+    }
     const pending = v.pending;
     if (this._searching) {
       const days = pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : v.through ? `the days after ${longDate(v.through)}` : 'tool use';
@@ -168,6 +173,24 @@ export class AgentsView {
   }
 
   private _table(): string {
+    if (!this._v.rows.length) return '';
+    const v = this._v;
+    return `<div class="ah-panel"><h3>Tools <span class="count">(${v.rows.length})</span></h3>
+      <p class="hint">The firm's own tools and third-party ones (Microsoft's are listed below). Runs, people, time saved and credits are for ${this._rangeLabel()}; the "since" columns are the running totals. Each conversation with an agent or plugin counts as one run, and so does each time someone opens an app; an app and an agent of the same name are one tool. Select a tool to see who uses it.${v.hasCredits && v.creditsFrom && v.range && v.range.from < v.creditsFrom ? ` Credits are kept from ${shortDate(v.creditsFrom)}, so earlier days in the range have none.` : ''}</p>
+      ${this._grid(v.rows)}</div>`;
+  }
+
+  /** Microsoft's own tools, collapsed: not in the totals above. */
+  private _msTable(): string {
+    const v = this._v;
+    if (!v.msRows.length) return '';
+    const runs = v.msRows.reduce((t, r) => t + r.runsR, 0);
+    return `<div class="ah-panel"><h3 class="click" data-ag-ms role="button" aria-expanded="${this._msOpen}"><span class="caret">${this._msOpen ? '▾' : '▸'}</span> Built into Microsoft 365 <span class="count">(${v.msRows.length} · ${n(runs)} runs)</span></h3>
+      <p class="hint">Tools Microsoft makes, such as Copilot Cowork, Researcher and Outlook's drafting help. They aren't in the totals above. A tool is listed here when its "Built by" in the Tool Time Savings list starts with Microsoft; to move one up, put who built it there.</p>
+      ${this._msOpen ? this._grid(v.msRows) : ''}</div>`;
+  }
+
+  private _grid(list: IAgentRow[]): string {
     const v = this._v;
     const val = (r: IAgentRow): number | string => {
       switch (this._sort.key) {
@@ -177,15 +200,15 @@ export class AgentsView {
         default: return r.runsR;
       }
     };
-    const rows = [...v.rows].sort((a, b) => { const x = val(a), y = val(b); return x > y ? this._sort.dir : x < y ? -this._sort.dir : b.runsAll - a.runsAll; });
+    const rows = [...list].sort((a, b) => { const x = val(a), y = val(b); return x > y ? this._sort.dir : x < y ? -this._sort.dir : b.runsAll - a.runsAll; });
     const th = (k: SortKey, label: string, cls = 'n'): string =>
       `<th data-ag-sort="${k}" class="sort ${cls}${this._sort.key === k ? ' on' : ''}">${label}</th>`;
     const since = v.since ? shortDate(v.since) : 'start';
     const body = rows.map(r => {
       const open = this._open.has(r.key);
       const main = `<tr class="click" data-ag-row="${esc(r.key)}" aria-expanded="${open}">
-        <td><span class="caret">${open ? '▾' : '▸'}</span> ${esc(r.name)}</td>
-        <td>${r.builtBy ? esc(r.builtBy) : '<span class="faint">Not set</span>'}</td>
+        <td><span class="caret">${open ? '▾' : '▸'}</span> ${esc(r.name)}${r.app ? ' <span class="faint" title="Includes each time someone opens the app built in Microsoft Frontier">app</span>' : ''}</td>
+        <td>${r.builtBy ? esc(r.builtBy) : r.microsoft ? 'Microsoft' : '<span class="faint">Not set</span>'}</td>
         <td class="n">${n(r.runsR)}</td><td class="n">${r.peopleR}</td>
         <td>${this._spark(r.weekly)}</td>
         <td>${r.lastUsed ? shortDate(r.lastUsed) : '–'}</td>
@@ -199,13 +222,11 @@ export class AgentsView {
       const people = r.users.slice(0, 50).map(u => `<li><span>${esc(u.name || u.upn)}</span><span class="faint">${n(u.runsR)} in range · ${n(u.runsAll)} in all</span></li>`).join('');
       return `${main}<tr class="ag-detail"><td colspan="${v.hasCredits ? 12 : 10}"><div class="ag-people"><b>Who uses it</b> <span class="faint">(${r.users.length})</span><ul>${people}</ul>${r.users.length > 50 ? '<p class="faint">Top 50 shown.</p>' : ''}</div></td></tr>`;
     }).join('');
-    return `<div class="ah-panel"><h3>Tools <span class="count">(${v.rows.length})</span></h3>
-      <p class="hint">Runs, people, time saved and credits are for ${this._rangeLabel()}; the "since" columns are the running totals. Each conversation with an agent or plugin counts as one run, and so does each time someone opens an app. Select a tool to see who uses it.${v.hasCredits && v.creditsFrom && v.range && v.range.from < v.creditsFrom ? ` Credits are kept from ${shortDate(v.creditsFrom)}, so earlier days in the range have none.` : ''}</p>
-      <div class="scroll"><table class="ag-table"><thead><tr>
+    return `<div class="scroll"><table class="ag-table"><thead><tr>
         ${th('name', 'Tool', '')}<th>Built by</th>${th('runsR', 'Runs')}<th class="n">People</th><th>8 weeks to ${v.range ? shortDate(v.range.to) : ''}</th><th>Last used</th>
         ${th('runsAll', `Runs since ${since}`)}<th class="n">Min per run</th><th class="n">Time saved</th>${th('saved', `Time saved since ${since}`)}
         ${v.hasCredits ? `<th class="n" title="Copilot credits in the range">Credits</th><th class="n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost</th>` : ''}
-      </tr></thead><tbody>${body}</tbody></table></div></div>`;
+      </tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   private _spark(w: number[]): string {
@@ -218,7 +239,7 @@ export class AgentsView {
 
   private _note(): string {
     const v = this._v;
-    return `<p class="ah-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. An agent or plugin run counts once it answers, and an app run when the app opens: Microsoft doesn't record whether a task was finished. App opens come from a Microsoft preview record and could change.
+    return `<p class="ah-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. An agent or plugin run counts once it answers, and an app run when the app opens: Microsoft doesn't record whether a task was finished. App opens come from a Microsoft preview record and could change${v.apps && !v.apps.problem ? `; Microsoft's search for them found ${n(v.apps.records)} record${v.apps.records === 1 ? '' : 's'} for ${shortDate(v.apps.start)} to ${shortDate(v.apps.end)} (${n(v.apps.opens)} counted before repeats within a minute were merged)` : ''}.
       Time saved is an estimate: the minutes per run and "built by" come from the admin-only <a href="${esc(this._links.savingsUrl)}">Tool Time Savings list</a>, where you can change them (a change applies to every run counted). Tools seen for the first time are added to that list for you to fill in.
       ${v.hasCredits ? `Credits and cost: Microsoft's credit reports split Copilot credits by service and person, not by tool, so they're shown for tools that are themselves a billed service (Copilot Cowork), from the figures the Copilot adoption page last saved. Agents built in Copilot Studio and Microsoft's included agents don't use these credits; Copilot Studio usage is billed separately. Cost is credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price (an estimate). ` : ''}Each admin visit also updates the AI incentive standings on the home page. Everything stays in Cassin's Microsoft 365. This page counts use only; it never reads what anyone asks a tool.</p>`;
   }

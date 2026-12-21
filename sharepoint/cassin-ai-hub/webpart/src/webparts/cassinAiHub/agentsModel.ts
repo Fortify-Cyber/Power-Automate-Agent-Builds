@@ -21,8 +21,13 @@
 // one open). One open is one run: launches of the same app by the same person within a minute
 // count once. The Copilot calls an app makes while open are logged without its name and aren't
 // counted, so a run is the open, whatever the person did in the app. This record type comes
-// from a Microsoft preview and may change. Apps are listed as "<name> (app)", so an app and an
-// agent with the same name (an app that replaced an agent) are counted apart.
+// from a Microsoft preview and may change. Apps are kept as "<name> (app)", and on the page an
+// app and an agent of the same name (an app that replaced an agent) are one tool: one row.
+//
+// Microsoft's own tools (Copilot Cowork, Researcher, Outlook's draft steering and the like) are
+// listed apart from the firm's and third-party tools, and left out of the totals: a tool is
+// Microsoft's when its "Built by" in the Tool Time Savings list starts with Microsoft, or, with
+// "Built by" blank, when its name is one of MICROSOFT_TOOLS.
 //
 // Tools are counted by name, not by Microsoft's agent id: the same agent can show up under
 // several ids (Microsoft logs some conversations once per id, and an agent republished or
@@ -45,7 +50,7 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 6;
+  cv: 7;
   /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
    *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
   users: string[];
@@ -57,12 +62,15 @@ export interface IAgentStore {
   /** The first day counted. */
   since: string | null;
   /** A search Microsoft is still running: picked up on a later visit. */
-  pending: { queryId: string; appQueryId?: string | null; start: string; end: string; createdAt: string } | null;
+  pending: { queryId: string; appQueryId?: string | null; appProblem?: string | null; start: string; end: string; createdAt: string } | null;
+  /** What the app-open search found for the last days counted, shown on the page so a search
+   *  Microsoft refused, or records this page couldn't read, aren't silently missing. */
+  apps?: { start: string; end: string; records: number; opens: number; problem: string | null } | null;
   agents: Record<string, { id: string; name: string }>;
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 6, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 7, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
 
 
 const DAY = 864e5;
@@ -88,29 +96,42 @@ const APP = 'copilotmanagedruntime.analytics.';
 /** Launches of one app by one person this close together are one open. */
 const APP_GAP_MS = 60e3;
 
-/** An app launch record's properties (Microsoft sends them as a Name/Value list, a JSON
- *  string, or both), names in lower case. */
+/** An app launch record's properties, names in lower case. Purview's export sends them as a
+ *  Name/Value list (PropertyCollection) and as a JSON string (JsonPropertiesCollection);
+ *  Microsoft Graph may nest or case them differently, so the whole record is searched: any
+ *  name/value pair, any dotted property name, and any JSON text inside it. */
 function launchProps(data: Row): Record<string, string> {
   const out: Record<string, string> = {};
-  const list = find(data, 'PropertyCollection');
-  if (Array.isArray(list)) {
-    list.forEach(p => {
-      const n = p && (p as Row).Name, v = p && (p as Row).Value;
-      if (typeof n === 'string' && (typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number')) out[n.toLowerCase()] = s(String(v));
-    });
-  }
-  const json = find(data, 'JsonPropertiesCollection');
-  if (typeof json === 'string') {
-    try {
-      const o = JSON.parse(json) as Row;
-      Object.keys(o).forEach(k => {
-        const v = o[k];
-        if (!(k.toLowerCase() in out) && (typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number')) out[k.toLowerCase()] = s(String(v));
-      });
-    } catch { /* not JSON: use the list */ }
-  }
+  const prim = (v: unknown): v is string | number | boolean => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+  const put = (k: string, v: unknown): void => { const n = k.toLowerCase(); if (prim(v) && !(n in out)) out[n] = s(String(v)); };
+  const walk = (o: unknown, depth: number): void => {
+    if (depth > 6 || o === null || o === undefined) return;
+    if (typeof o === 'string') {
+      const t = o.trim();
+      if ((t[0] === '{' || t[0] === '[') && t.length < 100000) { try { walk(JSON.parse(t), depth + 1); } catch { /* not JSON */ } }
+      return;
+    }
+    if (Array.isArray(o)) { o.forEach(x => walk(x, depth + 1)); return; }
+    if (typeof o !== 'object') return;
+    const r = o as Row;
+    const keys = Object.keys(r);
+    const nk = keys.find(k => k.toLowerCase() === 'name'), vk = keys.find(k => k.toLowerCase() === 'value');
+    if (nk && vk && typeof r[nk] === 'string') put(r[nk] as string, r[vk]);
+    keys.forEach(k => { if (k.indexOf('.') > 0) put(k, r[k]); walk(r[k], depth + 1); });
+  };
+  walk(data, 0);
   return out;
 }
+
+/** Tools Microsoft makes (normalised names): listed apart from the firm's own and left out of
+ *  the totals, unless "Built by" in the Tool Time Savings list says someone else built it. */
+export const MICROSOFT_TOOLS = ['copilot cowork', 'cowork', 'outlookdraftschatsteering', 'analyst', 'researcher', 'work iq',
+  'surveys', 'prompt coach', 'writing coach', 'idea coach', 'career coach', 'learning coach', 'visual creator', 'facilitator',
+  'project manager', 'interpreter', 'skills'];
+/** A tool's name without " (app)", for matching an app to the agent or list row of the same name. */
+export const baseName = (name: string): string => name.replace(/\s*\(app\)\s*$/i, '');
+export const isMicrosoftTool = (name: string, builtBy: string): boolean =>
+  builtBy.trim() ? /^microsoft\b/i.test(builtBy.trim()) : MICROSOFT_TOOLS.indexOf(normName(baseName(name))) >= 0;
 
 /** One app launch record → who opened which app and when; null for any other record. */
 export function parseAppLaunch(rec: Row): IAgentHit | null {
@@ -247,10 +268,11 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 6) {
+  if ((x as { cv?: unknown }).cv !== 7) {
     // Counted an older way (by agent id, so repeats; without Copilot Studio apps; without
-    // daily Copilot use for the incentive program; without app opens; or with an app and an
-    // agent of the same name counted together): start again from the same first day.
+    // daily Copilot use for the incentive program; without app opens; with an app and an
+    // agent of the same name counted together; or before app records were read from
+    // anywhere in Graph's reply): start again from the same first day.
     out.recountFrom = isDate(x.since) ? x.since : null;
     return out;
   }
@@ -265,7 +287,12 @@ export function cleanStore(raw: unknown): IAgentStore {
   const p = x.pending;
   if (p && typeof p.queryId === 'string' && /^[\w-]{1,80}$/.test(p.queryId) && isDate(p.start) && isDate(p.end)) {
     const appQueryId = typeof p.appQueryId === 'string' && /^[\w-]{1,80}$/.test(p.appQueryId) ? p.appQueryId : null;
-    out.pending = { queryId: p.queryId, appQueryId, start: p.start, end: p.end, createdAt: s(p.createdAt, 40) };
+    out.pending = { queryId: p.queryId, appQueryId, appProblem: s(p.appProblem, 300) || null, start: p.start, end: p.end, createdAt: s(p.createdAt, 40) };
+  }
+  const ap = x.apps;
+  if (ap && isDate(ap.start) && isDate(ap.end)) {
+    const num = (v: unknown): number => Math.max(0, Math.min(1e7, Math.round(Number(v)) || 0));
+    out.apps = { start: ap.start, end: ap.end, records: num(ap.records), opens: num(ap.opens), problem: s(ap.problem, 300) || null };
   }
   const keyOk = (k: string): boolean => k.length > 0 && k.length <= 200;
   Object.keys(x.agents || {}).forEach(k => {
@@ -297,6 +324,10 @@ export interface ITimeSaving { itemId?: number; name: string; agentId: string; b
 
 export interface IAgentRow {
   key: string; name: string; builtBy: string; minutes: number | null; listed: boolean;
+  /** Includes app opens (an app built in Frontier, possibly alongside an agent of the same name). */
+  app: boolean;
+  /** Made by Microsoft: shown apart and left out of the totals. */
+  microsoft: boolean;
   /** Runs and people in the chosen date range, and since counting began. */
   runsR: number; peopleR: number; runsAll: number; peopleAll: number; lastUsed: string | null;
   /** Minutes saved: in the range and since counting began (null without a minutes figure). */
@@ -315,7 +346,12 @@ export interface IAgentsView {
   recountFrom: string | null;
   /** The days the "range" figures cover (the last 28 days unless another range was chosen). */
   range: { from: string; to: string } | null;
+  /** The firm's and third-party tools; the totals below count only these. */
   rows: IAgentRow[];
+  /** Microsoft's own tools (Copilot Cowork, Researcher…), listed apart. */
+  msRows: IAgentRow[];
+  /** What the last app-open search found. */
+  apps: IAgentStore['apps'] | null;
   runsR: number; peopleR: number; agentsR: number; savedR: number; savedAll: number; runsAll: number;
   /** Whether Microsoft's credit figures were available to the page, and the days they cover. */
   hasCredits: boolean; creditsFrom: string | null;
@@ -335,17 +371,34 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
   const byId = new Map(savings.filter(x => x.agentId).map(x => [x.agentId.toLowerCase(), x]));
   const byName = new Map(savings.map(x => [normName(x.name), x]));
   const weekStart = (i: number): string => (r ? addDays(r.to, -7 * (8 - i) + 1) : '');
-  const rows = Object.keys(store.agents).map(key => {
+  // One row per tool name: an app and an agent of the same name (an app that replaced an agent)
+  // are one tool. The name an admin gave a tool in the list wins (for apps logged without a name).
+  const groups = new Map<string, { keys: string[]; name: string; sv: ITimeSaving | undefined; app: boolean }>();
+  Object.keys(store.agents).forEach(key => {
     const a = store.agents[key];
     const svById = a.id ? byId.get(a.id.toLowerCase()) : undefined;
-    const sv = svById || byName.get(normName(a.name));
+    const name = baseName(svById?.name || a.name || key);
+    const g = normName(name) || key;
+    const sv = byName.get(normName(name)) || svById || byName.get(normName(a.name));
+    const cur = groups.get(g);
+    const isApp = key.indexOf('app:') === 0;
+    if (!cur) { groups.set(g, { keys: [key], name, sv, app: isApp }); return; }
+    cur.keys.push(key);
+    cur.app = cur.app || isApp;
+    if (!cur.sv) cur.sv = sv;
+    if (!isApp) cur.name = name;   // the agent's spelling over the app's
+  });
+  const all = Array.from(groups.entries()).map(([g, grp]) => {
+    const sv = grp.sv;
+    const a = { name: grp.name };
     let runsR = 0, runsAll = 0;
     let last: string | null = null;
     const weekly = [0, 0, 0, 0, 0, 0, 0, 0];
     const users = new Map<string, { runsR: number; runsAll: number }>();
     Object.keys(store.days).forEach(d => {
-      const people = store.days[d][key];
-      if (!people) return;
+      const people: Record<string, number> = {};
+      grp.keys.forEach(k => { const p = store.days[d][k]; if (p) Object.keys(p).forEach(u => { people[u] = (people[u] || 0) + p[u]; }); });
+      if (!Object.keys(people).length) return;
       Object.keys(people).forEach(u => {
         const n = people[u];
         const t = users.get(u) || { runsR: 0, runsAll: 0 };
@@ -366,9 +419,9 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
     const creditsR = service && credits && r
       ? credits.filter(d => inRange(d.date)).reduce((t, d) => t + (d.byService[service] || 0), 0)
       : null;
+    const builtBy = sv?.builtBy || '';
     return {
-      // The name an admin gave it in the list wins (for apps Microsoft logs without a name).
-      key, name: svById?.name || a.name || sv?.name || key, builtBy: sv?.builtBy || '', minutes, listed: !!sv,
+      key: `tool:${g}`, name: a.name, builtBy, minutes, listed: !!sv, app: grp.app, microsoft: isMicrosoftTool(a.name, builtBy),
       runsR, runsAll, lastUsed: last,
       peopleR: Array.from(users.values()).filter(u => u.runsR > 0).length, peopleAll: users.size,
       savedR: minutes === null ? null : runsR * minutes, savedAll: minutes === null ? null : runsAll * minutes,
@@ -379,11 +432,12 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
     };
   }).filter(row => row.runsAll > 0)
     .sort((x, y) => y.runsR - x.runsR || y.runsAll - x.runsAll || x.name.localeCompare(y.name));
+  const rows = all.filter(row => !row.microsoft), msRows = all.filter(row => row.microsoft);
   const peopleR = new Set<string>();
   rows.forEach(row => row.users.forEach(u => { if (u.runsR) peopleR.add(u.upn); }));
   const creditDates = (credits || []).map(d => d.date).sort();
   return {
-    through, since: store.since, pending: store.pending, recountFrom: store.recountFrom, range: r, rows,
+    through, since: store.since, pending: store.pending, recountFrom: store.recountFrom, range: r, rows, msRows, apps: store.apps || null,
     runsR: rows.reduce((t, row) => t + row.runsR, 0), runsAll: rows.reduce((t, row) => t + row.runsAll, 0),
     peopleR: peopleR.size, agentsR: rows.filter(row => row.runsR > 0).length,
     savedR: rows.reduce((t, row) => t + (row.savedR || 0), 0), savedAll: rows.reduce((t, row) => t + (row.savedAll || 0), 0),

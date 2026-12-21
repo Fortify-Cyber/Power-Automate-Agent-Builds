@@ -237,7 +237,7 @@ export const CSS = `
 .cah .rg-dates { display:inline-flex; gap:10px; align-items:center; font-size:13.5px; color:var(--muted); }
 .cah .rg-dates input { font:inherit; padding:4px 6px; border:1px solid var(--soft-line); }
 .cah .ag-range, .cah .ah-range { display:flex; flex-direction:column; gap:6px; margin:0 0 16px; }
-.cah .ag .caret { display:inline-block; width:12px; color:var(--muted); }
+.cah .ag .caret { display:inline-block; width:12px; color:var(--muted); } .cah .ag h3[data-ag-ms] { cursor:pointer; } .cah .ag h3[data-ag-ms]:hover { color:var(--accent, #2A73B0); }
 .cah .ag tr.ag-detail td { background:#F7F9FB; padding:10px 14px 14px 30px; }
 .cah .ag .ag-people ul { list-style:none; margin:8px 0 0; padding:0; columns:2; column-gap:32px; }
 .cah .ag .ag-people li { display:flex; justify-content:space-between; gap:12px; padding:3px 0; break-inside:avoid; font-size:13.5px; }
