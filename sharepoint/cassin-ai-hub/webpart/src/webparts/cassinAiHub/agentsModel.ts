@@ -50,7 +50,7 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 8;
+  cv: 9;
   /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
    *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
   users: string[];
@@ -71,12 +71,15 @@ export interface IAgentStore {
     why?: Record<string, number>; ops?: Record<string, number>;
     /** The layout (field names, no values) of one record that couldn't be read. */
     shape?: string;
+    /** Set when Graph v1.0 sent the opens without details and its beta version was tried:
+     *  'named' (beta had the app names), 'empty' (it didn't) or 'error'. */
+    beta?: 'named' | 'empty' | 'error';
   } | null;
   agents: Record<string, { id: string; name: string }>;
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 8, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 9, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
 
 
 const DAY = 864e5;
@@ -139,6 +142,13 @@ export const baseName = (name: string): string => name.replace(/\s*\(app\)\s*$/i
 export const isMicrosoftTool = (name: string, builtBy: string): boolean =>
   builtBy.trim() ? /^microsoft\b/i.test(builtBy.trim()) : MICROSOFT_TOOLS.indexOf(normName(baseName(name))) >= 0;
 
+/** What reading an app-open search turned up, kept for the page. */
+export interface IAppDiag { why: Record<string, number>; ops: Record<string, number>; shape: string; beta?: 'named' | 'empty' | 'error' }
+
+/** App opens Microsoft logs without saying which app: counted together under this key. An
+ *  admin can rename the row in the Tool Time Savings list (it's matched by this id). */
+export const UNNAMED_APPS = { key: 'app:unnamed', id: 'apps-not-named', name: 'Copilot apps (not named by Microsoft) (app)' };
+
 /** Why an app-open record couldn't be read (or, for 'name', was counted without the app's name). */
 export type AppWhy = 'operation' | 'failed' | 'name' | 'date' | 'user';
 
@@ -181,14 +191,15 @@ export function readAppLaunch(rec: Row): { hit: IAgentHit | null; why: AppWhy | 
   const upn = (s(rec.userPrincipalName) || prop('enduser.principal_name') || s(find(data, 'UserId')) || s(rec.userId) || s(rec.UserId)).toLowerCase();
   if (!upn) return { hit: null, why: 'user' };
   const name = prop(`${APP}resource.app.display_name`);
-  const id = prop(`${APP}resource.app.id`) || (name ? '' : s(rec.objectId) || s(find(data, 'ObjectId')));
+  const appId = prop(`${APP}resource.app.id`) || (name ? '' : s(rec.objectId) || s(find(data, 'ObjectId')));
+  const id = name || appId ? appId : UNNAMED_APPS.id;
   // Kept apart from an agent of the same name in the counts ("<name> (app)"); the page shows
   // them as one tool. An open Microsoft logs with no app name or id is still counted.
-  const key = name && normName(name) ? `app:${normName(name)}` : id ? `app:id:${id.toLowerCase()}` : 'app:unnamed';
-  const shown = name ? `${name} (app)` : id ? `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})` : 'Copilot app (no name in Microsoft\'s record)';
+  const key = name && normName(name) ? `app:${normName(name)}` : appId ? `app:id:${appId.toLowerCase()}` : UNNAMED_APPS.key;
+  const shown = name ? `${name} (app)` : appId ? `Copilot app (…${appId.replace(/[^0-9a-z]/gi, '').slice(-6)})` : UNNAMED_APPS.name;
   return {
     hit: { day, key, id, name: shown, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true },
-    why: name || id ? null : 'name'
+    why: name || appId ? null : 'name'
   };
 }
 
@@ -348,7 +359,7 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 8) {
+  if ((x as { cv?: unknown }).cv !== 9) {
     // Counted an older way (by agent id, so repeats; without Copilot Studio apps; without
     // daily Copilot use for the incentive program; without app opens; with an app and an
     // agent of the same name counted together; or before app records were read in the
@@ -378,7 +389,8 @@ export function cleanStore(raw: unknown): IAgentStore {
       return t;
     };
     out.apps = { start: ap.start, end: ap.end, records: num(ap.records), opens: num(ap.opens), problem: s(ap.problem, 300) || null,
-      why: tally(ap.why), ops: tally(ap.ops), shape: typeof ap.shape === 'string' ? ap.shape.slice(0, 4000) : '' };
+      why: tally(ap.why), ops: tally(ap.ops), shape: typeof ap.shape === 'string' ? ap.shape.slice(0, 4000) : '',
+      ...(ap.beta === 'named' || ap.beta === 'empty' || ap.beta === 'error' ? { beta: ap.beta } : {}) };
   }
   const keyOk = (k: string): boolean => k.length > 0 && k.length <= 200;
   Object.keys(x.agents || {}).forEach(k => {
@@ -455,7 +467,9 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
   const r = through ? (range || { from: addDays(through, -27), to: through }) : null;
   const inRange = (d: string): boolean => !!r && d >= r.from && d <= r.to;
   const byId = new Map(savings.filter(x => x.agentId).map(x => [x.agentId.toLowerCase(), x]));
-  const byName = new Map(savings.map(x => [normName(x.name), x]));
+  // Two list rows can share a name (an unnamed-apps row renamed to its app): the one filled in wins.
+  const byName = new Map<string, ITimeSaving>();
+  savings.forEach(x => { const k = normName(x.name), cur = byName.get(k); if (!cur || (!cur.builtBy && cur.minutes === null)) byName.set(k, x); });
   const weekStart = (i: number): string => (r ? addDays(r.to, -7 * (8 - i) + 1) : '');
   // One row per tool name: an app and an agent of the same name (an app that replaced an agent)
   // are one tool. The name an admin gave a tool in the list wins (for apps logged without a name).

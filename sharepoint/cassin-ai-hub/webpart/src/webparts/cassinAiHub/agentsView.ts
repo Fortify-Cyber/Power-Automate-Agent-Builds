@@ -137,8 +137,13 @@ export class AgentsView {
       const reasons: Record<string, string> = { operation: 'not an app open', failed: 'the open failed', name: 'no app name (counted as an unnamed app)', date: 'no date', user: 'no person' };
       const list = (o: Record<string, number>, label?: Record<string, string>): string => Object.keys(o).map(k => `${(label && label[k]) || k}: ${o[k]}`).join(', ');
       const detail = `Tool usage app-open search, ${a.start} to ${a.end}\nRecords from Microsoft: ${a.records}; read as app opens: ${a.opens}\nNot read: ${list(why, reasons)}\nOperations: ${list(ops)}\nLayout of one record (field names only, no values):\n${a.shape || '(none)'}`;
-      out.push(`<div class="ah-warn">Microsoft returned ${n(a.records)} app-open record${a.records === 1 ? '' : 's'} for ${shortDate(a.start)} to ${longDate(a.end)}, but ${n(unread)} couldn't be read fully (${esc(list(why, reasons))}), so app opens may be missing or unnamed. Send the details below to Fortify.
-        <details><summary>Details (field names only: no names, prompts or file names)</summary><pre style="white-space:pre-wrap;font-size:12px;user-select:all;max-height:320px;overflow:auto">${esc(detail)}</pre></details></div>`);
+      const more = `<details><summary>Details (field names only: no names, prompts or file names)</summary><pre style="white-space:pre-wrap;font-size:12px;user-select:all;max-height:320px;overflow:auto">${esc(`${detail}\nGraph beta: ${a.beta || 'not tried'}`)}</pre></details>`;
+      if ((why.name || 0) >= a.records && unread === (why.name || 0)) {
+        // Every open came without its details: Microsoft says who and when, not which app.
+        out.push(`<div class="ah-info"><b>App opens are counted, but Microsoft doesn't say which app.</b> Its audit search (through Microsoft Graph) gives who opened an app and when, with the app's name left out${a.beta === 'empty' ? ', in the preview version of Graph too' : ''}. So every app's opens are counted together in the row "Copilot apps (not named by Microsoft)". If the firm has one app, rename that row in the <a href="${esc(this._links.savingsUrl)}">Tool Time Savings list</a> to the app's name and its opens join that tool. With more than one app they can't be told apart until Microsoft includes the name.${more}</div>`);
+      } else {
+        out.push(`<div class="ah-warn">Microsoft returned ${n(a.records)} app-open record${a.records === 1 ? '' : 's'} for ${shortDate(a.start)} to ${longDate(a.end)}, but ${n(unread)} couldn't be read fully (${esc(list(why, reasons))}), so app opens may be missing or unnamed. Send the details below to Fortify.${more}</div>`);
+      }
     }
     const pending = v.pending;
     if (this._searching) {

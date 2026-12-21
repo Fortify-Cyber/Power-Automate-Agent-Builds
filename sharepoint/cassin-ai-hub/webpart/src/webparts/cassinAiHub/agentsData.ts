@@ -7,7 +7,7 @@ import { LISTS } from './data';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
   addDays, APP_LAUNCH, baseName, buildAgents, cleanStore, emptyStore, firmDay, isMicrosoftTool, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord, readAppLaunch, recordShape,
-  type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
+  type CreditDays, type IActivity, type IAgentHit, type IAppDiag, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
 
 /** Two-digit month or day (the web part's ES2015 target has no padStart). */
@@ -118,7 +118,7 @@ export class AgentsData {
       if (!ready) return s;   // still searching: the page shows the dates it is waiting on
       const { hits, acts } = await this._records(p.queryId);
       let appRecords = 0, appHits: IAgentHit[] = [];
-      let diag: { why: Record<string, number>; ops: Record<string, number>; shape: string } = { why: {}, ops: {}, shape: '' };
+      let diag: IAppDiag = { why: {}, ops: {}, shape: '' };
       if (ready.app) {
         const apps = await this._records(ready.app, true);
         appRecords = apps.count;
@@ -180,6 +180,8 @@ export class AgentsData {
     };
     const post = (b: object): Promise<{ id?: string }> =>
       withTimeout(client.api('/security/auditLog/queries').post(b) as Promise<{ id?: string }>, CALL_MS, 'Microsoft Graph');
+    const earlier = await this._findSearch(body.displayName);
+    if (earlier) return earlier;
     try {
       let res: { id?: string };
       try {
@@ -198,6 +200,8 @@ export class AgentsData {
   private async _startAppSearch(start: string, end: string): Promise<{ id: string | null; problem: string | null }> {
     try {
       const client = await this._client();
+      const earlier = await this._findSearch(`Cassin AI Hub app opens ${start} to ${end}`);
+      if (earlier) return { id: earlier, problem: null };
       const res = await withTimeout(client.api('/security/auditLog/queries').post({
         displayName: `Cassin AI Hub app opens ${start} to ${end}`,
         filterStartDateTime: `${start}T00:00:00Z`,
@@ -223,11 +227,28 @@ export class AgentsData {
     }
   }
 
-  private async _records(id: string, appSearch = false): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number; diag: { why: Record<string, number>; ops: Record<string, number>; shape: string } }> {
-    const diag = { why: {} as Record<string, number>, ops: {} as Record<string, number>, shape: '' };
+  /** A finished search for the same days, left by an earlier visit (Microsoft keeps searches for
+   *  30 days): reused, so counting again doesn't wait for a new search. */
+  private async _findSearch(name: string): Promise<string | null> {
+    try {
+      const client = await this._client();
+      let next: string | undefined = '/security/auditLog/queries';
+      for (let i = 0; next && i < 5; i++) {
+        const page: { value?: Array<{ id?: string; displayName?: string; status?: string }>; '@odata.nextLink'?: string } =
+          await withTimeout(client.api(next).get() as Promise<typeof page>, CALL_MS, 'Microsoft Graph');
+        const hit = (page.value || []).find(q => q.displayName === name && q.status === 'succeeded' && typeof q.id === 'string' && /^[\w-]{1,80}$/.test(q.id));
+        if (hit) return hit.id as string;
+        next = page['@odata.nextLink'];
+      }
+    } catch (err) {
+      console.info('Cassin AI Hub tools: could not list earlier audit searches; starting a new one', err);
+    }
+    return null;
+  }
+
+  /** Every record of a finished search, a page at a time, from Graph v1.0 or beta. */
+  private async _pages(id: string, beta: boolean, each: (r: Row) => void): Promise<number> {
     const client = await this._client();
-    const hits: IAgentHit[] = [];
-    const acts: IActivity[] = [];
     let count = 0;
     let next: string | undefined = `/security/auditLog/queries/${encodeURIComponent(id)}/records?$top=1000`;
     const seen = new Set<string>();
@@ -237,7 +258,9 @@ export class AgentsData {
       seen.add(next);
       let page: { value?: Row[]; '@odata.nextLink'?: string };
       try {
-        page = await withTimeout(client.api(next).get() as Promise<typeof page>, CALL_MS, 'Microsoft Graph');
+        // A next-page link is a full address that already carries its version.
+        const req = client.api(next);
+        page = await withTimeout((beta && next[0] === '/' ? req.version('beta') : req).get() as Promise<typeof page>, CALL_MS, 'Microsoft Graph');
       } catch (err) {
         // If Microsoft won't take $top here, page with its own size instead.
         if (!retried && (err as { statusCode?: number })?.statusCode === 400 && /\$top/.test(next)) {
@@ -246,22 +269,45 @@ export class AgentsData {
         throw this._explain(err);
       }
       count += (page.value || []).length;
-      (page.value || []).forEach(r => {
-        if (appSearch) {
-          // Every record of this search should be an app open: note any that can't be read,
-          // and the layout (field names only) of the first, so the page can say why.
-          const res = readAppLaunch(r);
-          if (res.why) {
-            diag.why[res.why] = (diag.why[res.why] || 0) + 1;
-            if (!diag.shape) diag.shape = recordShape(r);
-          }
-          const op = String((r as { operation?: unknown }).operation || '(none)').replace(/[^\w .()-]/g, '').slice(0, 80);
-          if (op in diag.ops || Object.keys(diag.ops).length < 8) diag.ops[op] = (diag.ops[op] || 0) + 1;
-        }
-        const h = parseAuditRecord(r); if (h) hits.push(h);
-        const a = parseActivity(r); if (a) acts.push(a);
-      });
+      (page.value || []).forEach(each);
       next = page['@odata.nextLink'];
+    }
+    return count;
+  }
+
+  private async _records(id: string, appSearch = false): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number; diag: IAppDiag }> {
+    let diag: IAppDiag = { why: {}, ops: {}, shape: '' };
+    let hits: IAgentHit[] = [];
+    const acts: IActivity[] = [];
+    const read = (into: IAgentHit[], d: IAppDiag, withActs: boolean): ((r: Row) => void) => (r: Row): void => {
+      if (appSearch) {
+        // Every record of this search should be an app open: note any that can't be read,
+        // and the layout (field names only) of the first, so the page can say why.
+        const res = readAppLaunch(r);
+        if (res.why) {
+          d.why[res.why] = (d.why[res.why] || 0) + 1;
+          if (!d.shape) d.shape = recordShape(r);
+        }
+        const op = String((r as { operation?: unknown }).operation || '(none)').replace(/[^\w .()-]/g, '').slice(0, 80);
+        if (op in d.ops || Object.keys(d.ops).length < 8) d.ops[op] = (d.ops[op] || 0) + 1;
+      }
+      const h = parseAuditRecord(r); if (h) into.push(h);
+      if (withActs) { const a = parseActivity(r); if (a) acts.push(a); }
+    };
+    const count = await this._pages(id, false, read(hits, diag, true));
+    // Graph v1.0 returns app opens with their details empty (no app name). Its beta version may
+    // include them: read the same search again there, and use that when it names the apps.
+    if (appSearch && count && (diag.why.name || 0) >= count) {
+      const betaHits: IAgentHit[] = [];
+      const betaDiag: IAppDiag = { why: {}, ops: {}, shape: '' };
+      try {
+        const n = await this._pages(id, true, read(betaHits, betaDiag, false));
+        if (n && (betaDiag.why.name || 0) < n) { hits = betaHits; diag = { ...betaDiag, beta: 'named' }; }
+        else diag = { ...diag, beta: 'empty' };
+      } catch (err) {
+        console.warn('Cassin AI Hub tools: could not read app opens from Graph beta', err);
+        diag = { ...diag, beta: 'error' };
+      }
     }
     return { hits, acts, count, diag };
   }
