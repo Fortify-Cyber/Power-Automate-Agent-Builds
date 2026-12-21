@@ -46,14 +46,17 @@ const ALL_TEAMS = 'All practices';
 const sharedBy = (p: IPrompt): string =>
   p.Contributor && !/starter set|friday tip/i.test(p.Contributor) ? p.Contributor : '';
 
-export function promptCard(p: IPrompt, clamp = false): string {
+/** The ▲ button for a prompt (votesView), and how many votes it has, for the Most useful sort. */
+export interface IPromptVotes { button: (p: IPrompt) => string; score: (p: IPrompt) => number }
+
+export function promptCard(p: IPrompt, clamp = false, vote = ''): string {
   const long = clamp || (p.PromptText || '').length > LONG_PROMPT || (p.PromptText || '').split('\n').length > 7;
   const who = sharedBy(p);
   const foot = [p.Practice && p.Practice !== ALL_TEAMS ? esc(p.Practice) : esc(p.Practice || ''), who ? `Shared by ${esc(who)}` : '']
     .filter(Boolean).join(' · ');
   // Copy sits above the prompt so it's visible without scrolling past a long prompt.
   return `<article class="card">
-    <h4>${esc(p.Title)}</h4>
+    ${vote ? `<div class="card-top"><h4>${esc(p.Title)}</h4>${vote}</div>` : `<h4>${esc(p.Title)}</h4>`}
     <div class="meta">${p.Source ? `<a class="chip tipchip" href="${esc(p.Source.url)}">${esc(p.Source.label)}</a>` : `<span class="chip">${esc(p.Category)}</span>`}${p.WorksIn.map(w => `<span class="chip n">${esc(w)}</span>`).join('')}${/^being tested/i.test(p.WatchOuts || '') ? '<span class="chip testing">Being tested</span>' : ''}</div>
     <div class="row prompt-actions">${copyBtn(p.PromptText)}${long && !clamp ? '<button type="button" class="btn ghost" data-expand aria-expanded="false">Show full prompt</button>' : ''}</div>
     <p class="prompt">${long ? `<span class="clamp">${esc(p.PromptText)}</span>` : esc(p.PromptText)}</p>
@@ -71,7 +74,7 @@ export function featuredPrompts(prompts: IPrompt[], libraryUrl: string, max: num
     <p style="margin-top:14px"><a href="${esc(libraryUrl)}">See all ${prompts.length} prompts →</a></p>`;
 }
 
-export interface IPromptFilter { q: string; cat: string; team: string }
+export interface IPromptFilter { q: string; cat: string; team: string; sort?: 'category' | 'useful' }
 
 // A tip's numbered steps, one per line.
 const steps = (s: string): string[] => (s || '').split(/\r?\n/).map(x => x.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean);
@@ -95,13 +98,13 @@ export function withTipPrompts(library: IPrompt[], tips: ITip[], tipsPageUrl: st
     added.push({
       Id: -t.Id, Title: t.Title, PromptText: t.TipPrompt, Category: TIP_CATEGORY,
       Practice: ALL_TEAMS, WorksIn: t.WorksWith ? [t.WorksWith] : [],
-      HowToUse: steps(t.Steps).map((x, i) => `${i + 1}. ${x}`).join('\n'), WatchOuts: '', Featured: false, Source: source(t)
+      HowToUse: steps(t.Steps).map((x, i) => `${i + 1}. ${x}`).join('\n'), WatchOuts: '', Featured: false, Source: source(t), Created: t.TipDate || ''
     });
   });
   return [...out, ...added];
 }
 
-export function promptLibraryShell(prompts: IPrompt[], f: IPromptFilter): string {
+export function promptLibraryShell(prompts: IPrompt[], f: IPromptFilter, v?: IPromptVotes): string {
   const cats = ['All', ...Array.from(new Set(prompts.map(p => p.Category).filter(c => c && c !== TIP_CATEGORY)))];
   if (prompts.some(p => p.Source)) cats.push(TIP_CATEGORY);
   // Teams that have prompts written for them; prompts for everyone show under every team.
@@ -111,22 +114,32 @@ export function promptLibraryShell(prompts: IPrompt[], f: IPromptFilter): string
       `<button type="button" class="filter${c === f.cat ? ' on' : ''}" data-cat="${esc(c)}" aria-pressed="${c === f.cat}">${esc(c)}</button>`).join('')}</div>
     ${teams.length ? `<div class="toolbar" role="group" aria-label="Filter by team"><span class="toolbar-label">Team</span>${['All', ...teams].map(t =>
       `<button type="button" class="filter${t === f.team ? ' on' : ''}" data-team="${esc(t)}" aria-pressed="${t === f.team}">${t === 'All' ? 'All teams' : esc(t)}</button>`).join('')}</div>` : ''}
-    <div data-results>${promptResults(prompts, f)}</div>`;
+    ${v ? `<div class="toolbar" role="group" aria-label="Sort"><span class="toolbar-label">Sort</span>${([['category', 'By category'], ['useful', 'Most useful']] as Array<[string, string]>).map(([k, label]) => {
+      const on = (f.sort || 'category') === k;
+      return `<button type="button" class="filter${on ? ' on' : ''}" data-psort="${k}" aria-pressed="${on}">${label}</button>`;
+    }).join('')}</div>` : ''}
+    <div data-results>${promptResults(prompts, f, v)}</div>`;
 }
 
-export function promptResults(prompts: IPrompt[], f: IPromptFilter): string {
+export function promptResults(prompts: IPrompt[], f: IPromptFilter, v?: IPromptVotes): string {
   const q = f.q.trim().toLowerCase();
   const rows = prompts.filter(p => (f.cat === 'All' || p.Category === f.cat || (f.cat === TIP_CATEGORY && !!p.Source)) &&
     (!f.team || f.team === 'All' || p.Practice === f.team) &&
     (!q || `${p.Title} ${p.PromptText} ${p.Practice} ${p.Contributor || ''} ${p.WorksIn.join(' ')}`.toLowerCase().includes(q)));
   if (!rows.length) return empty('No prompts match. Try another word, or submit one.');
+  const card = (p: IPrompt): string => promptCard(p, false, v ? v.button(p) : '');
+  if (v && f.sort === 'useful') {
+    // One list, most votes first.
+    const ranked = [...rows].sort((a, b) => v.score(b) - v.score(a) || a.Title.localeCompare(b.Title));
+    return `<h3 class="group">Most useful first (${ranked.length})</h3><div class="grid">${ranked.map(card).join('')}</div>`;
+  }
   if (f.cat === TIP_CATEGORY) {
     // One group, newest tip first.
     const tipRows = [...rows].sort((a, b) => (b.Source?.tip ?? 0) - (a.Source?.tip ?? 0));
-    return `<h3 class="group">${esc(TIP_CATEGORY)} (${tipRows.length})</h3><div class="grid">${tipRows.map(p => promptCard(p)).join('')}</div>`;
+    return `<h3 class="group">${esc(TIP_CATEGORY)} (${tipRows.length})</h3><div class="grid">${tipRows.map(card).join('')}</div>`;
   }
   return groupBy(rows, p => p.Category).map(([g, ps]) =>
-    `<h3 class="group">${esc(g)} (${ps.length})</h3><div class="grid">${ps.map(p => promptCard(p)).join('')}</div>`).join('');
+    `<h3 class="group">${esc(g)} (${ps.length})</h3><div class="grid">${ps.map(card).join('')}</div>`).join('');
 }
 
 // ---- Friday tips -----------------------------------------------------------
@@ -206,14 +219,17 @@ export function training(rows: ITrainingFile[], webUrl: string): string {
 // Agents & Tools, for the whole firm: what they can use today, then a short "Coming next".
 // Proposed and Retired agents aren't shown; the full pipeline is on the working group's
 // Program status page.
-export function agents(rows: IAgent[]): string {
+export function agents(rows: IAgent[], vote?: (a: IAgent) => string): string {
   const now = rows.filter(a => a.AgentStatus === 'Live');
   const next = rows.filter(a => a.AgentStatus === 'Pilot' || a.AgentStatus === 'Up next');
   if (!now.length && !next.length) return empty('No agents listed yet.');
-  const card = (a: IAgent): string => `<article class="card">
-    <h4>${esc(a.Title)}</h4>${a.WhatItDoes ? `<p style="font-size:15px">${esc(a.WhatItDoes)}</p>` : ''}
+  const card = (a: IAgent): string => {
+    const v = vote ? vote(a) : '';
+    return `<article class="card">
+    ${v ? `<div class="card-top"><h4>${esc(a.Title)}</h4>${v}</div>` : `<h4>${esc(a.Title)}</h4>`}${a.WhatItDoes ? `<p style="font-size:15px">${esc(a.WhatItDoes)}</p>` : ''}
     ${a.HowToStart ? `<p style="font-size:15px;color:var(--muted)"><strong style="color:var(--navy)">How to start:</strong> ${esc(a.HowToStart)}</p>` : ''}
     <p class="foot" style="font-size:13px;color:var(--faint);margin:0">Champion: ${esc(a.Champion || 'to be named')}</p></article>`;
+  };
   // One plain line per upcoming agent: its first sentence.
   const firstSentence = (t: string): string => { const m = (t || '').match(/^.*?[.!?](\s|$)/); return (m ? m[0] : t || '').trim(); };
   const upcoming = (a: IAgent): string => `<li class="next-item">

@@ -8,7 +8,7 @@ A SharePoint communication site for Cassin & Cassin's Microsoft 365 Copilot prog
 
 | Page | What it is | Backed by |
 |---|---|---|
-| **Home** | Welcome band, links to every section, news, this week's tip, featured prompts | |
+| **Home** | Welcome band, the incentive program, **Most useful right now** (the prompts and agents people voted most useful, and the contributors leaderboard), links to every section, news, this week's tip | `Hub Votes` list |
 | **Get Started** | First five minutes, where Copilot lives, how to write a prompt. Menu also has *Use AI responsibly* and *FAQ* | page text |
 | **Prompt Library** | Starter prompts written for commercial real estate lending work plus prompts shared by the team (for example Eric Kaden's agency prompts), grouped by category, with search, category and **Team** filters (Agency team first). Every Friday tip's prompt is included. Staff can **submit** prompts, which wait for approval | `Prompt Library` list (content approval on) |
 | **Friday Tips** | Every tip sent so far (Oct 2–23), newest first, with steps, prompt and video | `Friday Tips` list |
@@ -74,7 +74,7 @@ If the footer menu doesn't exist yet, the script skips the footer links and says
 
 ### 5. Check it (5 min)
 Open the site and check:
-- [ ] Home shows the news posts, this week's tip and the featured prompts.
+- [ ] Home shows the news posts, this week's tip and **Most useful right now**. Click ▲ on a prompt: the count goes up; click again to take it back.
 - [ ] **Prompt Library**: the Submit a prompt button opens the form. Submit a test prompt, then approve it from the list's **Approve/reject items** view.
 - [ ] **Feedback**: submit a test item and confirm it appears under *Your feedback*.
 - [ ] The menu shows the eight items, with Get Started opening a three-item dropdown.
@@ -161,6 +161,14 @@ Two Word guides in **Training Materials** (session *Agent guides*, shown on Trai
 
 Run the deploy script with `-RebuildPage Agents-and-Tools` to add the panels (this replaces any edits made to that page by hand). Everything else is added on a normal run. To change a guide, edit it in the library, or upload a new copy with the same name and choose **Replace**; the script only adds files that aren't there. Prompts and FAQ answers from `prompt-additions.json` and `faq-additions.json` can be revised with a `Was` entry holding the old text (or a list of every earlier text): the script updates the list item only if it still has one of them, so edits made in the list are kept.
 
+### 8e. Votes: Most useful right now
+Everyone can click **▲** on a prompt (Prompt Library) or a live agent (Agents & Tools) that saved them time: one vote each, and clicking again takes it back. You can't vote for your own. Home's **Most useful right now** replaces Featured prompts and sits under the incentive program:
+- **Prompts | Agents**, ranked **Popular this month** (votes in the last 30 days), **All time** or **New** (added in the last two weeks are tagged New). Until there are votes, prompts ticked **Featured** fill the board. Agents show their colleagues' runs this quarter from the incentive standings.
+- **Most useful contributors**: votes this quarter on the prompts and agents each person shared. Credit goes to the **Source** name on a prompt (for example Eric Kaden), or to whoever submitted it; an agent's to **Built by (Cassin)**. AI Working Group, Fortify, starter-set and Friday-tip entries aren't counted. It isn't part of the cash awards.
+- The Prompt Library gets a **Sort: Most useful** option, and Home's "See all prompts" link opens it sorted that way.
+
+To turn it on: upload web part **1.12.0**, run the deploy script with `-RebuildPage Hub-Home` (this replaces any edits made to Home by hand). The script adds the **Hub Votes** list and gives visitors Contribute on it, like the Prompt Library and Feedback lists. No Entra changes. Votes are rows in that list (what was voted for, who, when): pages show only counts, but anyone who opens the list can see who voted for what. Don't edit it by hand; a duplicate row counts once.
+
 ### 9. AI Program status for the working group (5 min, once)
 The roadmap that lived in Notion ("Cassin & Cassin × Fortify — AI Program Status") is now on the hub, for the AI Working Group only. The firm keeps seeing only what's ready on Agents & Tools.
 
@@ -184,7 +192,7 @@ How it fits together:
 | Review an agent someone built | Hub Feedback, type **Submit my agent to the AI Hub**: the builder gives the agent's name, what it does, how to start and the share link. When the AI Committee accepts it, add it to **AI Agents** (Status *Live*, **Built by (Cassin)**, **Listed on hub**) and set the feedback's Status to Done. Use the agent's name exactly as it appears in Copilot, or put that name in **Name in Microsoft 365** |
 | Add an FAQ question | AI FAQ → **+ New**. Or add it to `content/faq-additions.json` and run the deploy script, which adds it once |
 | Approve a submitted prompt | Prompt Library → view **Approve/reject items** → select → **Approve** |
-| Feature a prompt on Home | Edit the prompt and tick **Featured** (Home shows up to six) |
+| Feature a prompt on Home | Edit the prompt and tick **Featured**: featured prompts fill Home's *Most useful* board while there are few votes. After that, votes decide what's on Home |
 | Answer feedback | Hub Feedback → set **Status** and **Our response**. The submitter sees both |
 | Add training material | **Training Materials** library (link on the Training & Videos page) → **Upload** the presentation, worksheet or recording, then fill in **Training session** (the same name for every file from one session), **Type**, **Session date**, **Presented by** and **What it covers**. The page groups files by session, newest first. Starter files are in `content/training/` and listed in `content/training.json` (added once) |
 | Add a Cassin video | Upload it to **Recordings**, copy its link, then add a row in Demo Videos with *From = Cassin* |

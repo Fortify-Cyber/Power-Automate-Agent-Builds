@@ -44,6 +44,20 @@
         ]
       },
       {
+        "Template": "OneColumn",
+        "Emphasis": 0,
+        "Columns": [
+          [
+            {
+              "Type": "Hub",
+              "Section": "mostUseful",
+              "List": "Prompt Library",
+              "View": "Featured"
+            }
+          ]
+        ]
+      },
+      {
         "Template": "ThreeColumn",
         "Emphasis": 1,
         "Columns": [
@@ -110,24 +124,6 @@
               "Section": "latestTip",
               "List": "Friday Tips",
               "View": "Latest tip"
-            }
-          ]
-        ]
-      },
-      {
-        "Template": "OneColumn",
-        "Emphasis": 0,
-        "Columns": [
-          [
-            {
-              "Type": "Text",
-              "Html": "<h3>Featured prompts</h3><p>A few favorites to try this week. Open one to see how to use it.</p>"
-            },
-            {
-              "Type": "Hub",
-              "Section": "featuredPrompts",
-              "List": "Prompt Library",
-              "View": "Featured"
             }
           ]
         ]

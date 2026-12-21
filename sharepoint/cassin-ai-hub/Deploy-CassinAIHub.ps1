@@ -486,6 +486,18 @@ Set-HubView $L "My feedback" @("LinkTitle", "FeedbackType", "About", "FeedbackSt
     "<Where><Eq><FieldRef Name=`"Author`" /><Value Type=`"Integer`"><UserID /></Value></Eq></Where><OrderBy><FieldRef Name=`"Created`" Ascending=`"FALSE`" /></OrderBy>"
 Set-Formatter $L "FeedbackStatus" (New-Pill ([ordered]@{ "New" = "#efe7df"; "Reviewing" = "#d6e9f8"; "Planned" = "#e4dcf5"; "Done" = "#d7f0dd" }))
 
+# ---- Hub Votes -------------------------------------------------------------
+# The ▲ "Useful" votes on prompts and agents, read by the web part for the home page's Most
+# useful board, the Prompt Library's Most useful sort and the contributors leaderboard. One row
+# per vote: Title is what was voted for ("prompt:12", "tip:5", "agent:3"), and SharePoint keeps
+# who and when. Everyone reads all of it (counts need every vote); people can only change or
+# delete their own rows (taking a vote back deletes it). Visitors get Contribute in Permissions.
+Write-Step "Hub Votes"
+$L = "Lists/HubVotes"
+New-HubList "Hub Votes" $L "Voted for" "Votes on the AI Hub's prompts and agents. Added by the ▲ buttons on the hub's pages; don't edit by hand."
+Set-PnPList -Identity $L -EnableAttachments $false -EnableVersioning $false -ReadSecurity AllUsersReadAccess -WriteSecurity WriteOnlyMyItems | Out-Null
+Set-HubView $L "All votes" @("LinkTitle", "Author", "Created") "<OrderBy><FieldRef Name=`"Created`" Ascending=`"FALSE`" /></OrderBy>" -RowLimit 100 -Default
+
 # ---- Client AI opt-outs ---------------------------------------------------
 # Readable by everyone on the site; only owners and members can change it (it keeps the
 # site's permissions, unlike Prompt Library and Hub Feedback).
@@ -643,11 +655,11 @@ Write-Step "Permissions"
 $visitors = Get-PnPGroup -AssociatedVisitorGroup
 $owners   = Get-PnPGroup -AssociatedOwnerGroup
 $members  = Get-PnPGroup -AssociatedMemberGroup
-foreach ($list in "Lists/PromptLibrary", "Lists/HubFeedback") {
+foreach ($list in "Lists/PromptLibrary", "Lists/HubFeedback", "Lists/HubVotes") {
     Set-PnPList -Identity $list -BreakRoleInheritance -CopyRoleAssignments | Out-Null
     Set-PnPListPermission -Identity $list -Group $visitors.Title -AddRole "Contribute" | Out-Null
 }
-Write-Host "  '$($visitors.Title)' can add to Prompt Library and Hub Feedback"
+Write-Host "  '$($visitors.Title)' can add to Prompt Library and Hub Feedback, and vote (Hub Votes)"
 Set-PnPList -Identity "Lists/AINewsLog" -BreakRoleInheritance -CopyRoleAssignments | Out-Null
 # Already gone on a re-run, which SharePoint reports as an error ("Can not find the principal").
 try { Set-PnPListPermission -Identity "Lists/AINewsLog" -Group $visitors.Title -RemoveRole "Read" | Out-Null } catch { }

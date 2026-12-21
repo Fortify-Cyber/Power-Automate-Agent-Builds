@@ -18,6 +18,9 @@ import type { IAdoption } from './adoptionModel';
 import { ProgramStatusView } from './programStatus';
 import * as R from './render';
 import { ensureStyles } from './styles';
+import { VotesData, VOTES_LIST } from './votesData';
+import { quarterAt, type IVote, type IVoteItem } from './votesModel';
+import { agentItem, MostUsefulView, promptItem, Votes, type IMe } from './votesView';
 
 /**
  * One web part for every list-driven section of the Cassin AI Hub. The Section property
@@ -36,8 +39,13 @@ import { ensureStyles } from './styles';
  *
  * The "programStatus" section is the AI Working Group's roadmap page (programStatus.ts), read
  * from lists only site owners and members can open.
+ *
+ * "mostUseful" is the home page's board of the prompts and agents people voted most useful, with
+ * the contributors leaderboard (votesView.ts). The Prompt Library and Agents & Tools sections
+ * show the same ▲ buttons. Votes are rows in the Hub Votes list; without it (before the deploy
+ * script adds it) the pages show no buttons.
  */
-export type Section = 'latestTip' | 'featuredPrompts' | 'promptLibrary' | 'fridayTips' |
+export type Section = 'latestTip' | 'mostUseful' | 'featuredPrompts' | 'promptLibrary' | 'fridayTips' |
   'videos' | 'training' | 'incentives' | 'agents' | 'faq' | 'myFeedback' | 'adoption' | 'agentUsage' | 'programStatus' | 'restrictedNav';
 
 export interface ICassinAiHubWebPartProps {
@@ -47,6 +55,7 @@ export interface ICassinAiHubWebPartProps {
 
 const SECTIONS: Array<{ key: Section; text: string; list: string }> = [
   { key: 'latestTip', text: "This week's Friday tip", list: LISTS.tips },
+  { key: 'mostUseful', text: 'Most useful right now (votes and contributors)', list: VOTES_LIST },
   { key: 'featuredPrompts', text: 'Featured prompts', list: LISTS.prompts },
   { key: 'promptLibrary', text: 'Prompt Library (search and filters)', list: LISTS.prompts },
   { key: 'fridayTips', text: 'All Friday tips', list: LISTS.tips },
@@ -77,6 +86,9 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
   /** Copilot credits still being read after the adoption page is shown. */
   private _adoptionCredits: Promise<IAdoption | null> | undefined;
   private _status: ProgramStatusView | undefined;
+  private _votes: Votes | undefined;
+  private _board: MostUsefulView | undefined;
+  private _promptVotes: R.IPromptVotes | undefined;
 
   protected onInit(): Promise<void> {
     ensureStyles();
@@ -103,6 +115,9 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
     this._adoption = undefined;
     this._agents = undefined;
     this._status = undefined;
+    this._votes = undefined;
+    this._board = undefined;
+    this._promptVotes = undefined;
     this._load()
       .then(html => {
         this.domElement.innerHTML = `<div class="cah">${html}${this._manageLink()}</div>`;
@@ -148,14 +163,47 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
     switch (this.properties.section) {
       case 'latestTip':
         return this._data.tips().then(t => R.latestTip(t, page('Friday-Tips')));
+      case 'mostUseful': {
+        const data = this._votesData();
+        return Promise.all([this._data.prompts(), this._data.tips().catch(() => []), this._data.agents().catch(() => []),
+          this._data.incentives().catch(() => null), data.load().catch(() => null)])
+          .then(([lib, tips, agents, inc, votes]) => {
+            const prompts = R.withTipPrompts(lib, tips, page('Friday-Tips')).map(promptItem);
+            // Colleagues' runs this quarter, from the incentive standings (when they're this quarter's).
+            const s = inc?.standings;
+            const runs = new Map<string, number>();
+            if (s && s.quarter === quarterAt(new Date().toISOString())) s.agents.forEach(a => runs.set(a.title.toLowerCase(), a.quarterRuns));
+            const live = agents.filter(a => a.AgentStatus === 'Live').map(a => agentItem(a, runs.get(a.Title.toLowerCase())));
+            this._votes = this._newVotes(votes ? data : null, votes, [...prompts, ...live]);
+            this._board = new MostUsefulView(this._votes, prompts, live,
+              { library: page('Prompt-Library'), agents: page('Agents-and-Tools'), submit: `${web}/${LISTS.prompts}/NewForm.aspx` });
+            return this._board.html();
+          });
+      }
       case 'featuredPrompts':
         return this._data.prompts().then(p => R.featuredPrompts(p, page('Prompt-Library'), this.properties.maxItems || 6));
       case 'promptLibrary':
         // The library's own prompts plus every Friday tip's prompt (render.withTipPrompts).
-        return Promise.all([this._data.prompts(), this._data.tips().catch(() => [])]).then(([lib, tips]) => {
-          this._prompts = R.withTipPrompts(lib, tips, page('Friday-Tips'));
-          return R.promptLibraryShell(this._prompts, this._filter);
-        });
+        // Votes too: a ▲ on each card and a Most useful sort. Links from the home page board
+        // open it searched for one prompt (?q=) or sorted by votes (?sort=useful).
+        return Promise.all([this._data.prompts(), this._data.tips().catch(() => []), this._votesData().load().catch(() => null)])
+          .then(([lib, tips, votes]) => {
+            this._prompts = R.withTipPrompts(lib, tips, page('Friday-Tips'));
+            const items = new Map<number, IVoteItem>();
+            this._prompts.forEach(p => items.set(p.Id, promptItem(p)));
+            const v = this._newVotes(votes ? this._votesData() : null, votes, Array.from(items.values()));
+            this._votes = v;
+            if (v.enabled) {
+              this._promptVotes = {
+                button: p => { const i = items.get(p.Id); return i ? v.button(i, true) : ''; },
+                score: p => { const i = items.get(p.Id); return i ? v.of(i.key).all : 0; }
+              };
+            }
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('q')) this._filter.q = params.get('q') || '';
+            if (params.get('sort') === 'useful') this._filter.sort = 'useful';
+            return R.promptLibraryShell(this._prompts, this._filter, this._promptVotes);
+          });
       case 'fridayTips':
         return this._data.tips().then(R.allTips);
       case 'videos':
@@ -169,7 +217,13 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         return this._data.incentives().then(d => renderIncentives(d.standings, d.usage, me, firmDay(new Date().toISOString())));
       }
       case 'agents':
-        return this._data.agents().then(R.agents);
+        return Promise.all([this._data.agents(), this._votesData().load().catch(() => null)]).then(([rows, votes]) => {
+          const items = new Map<number, IVoteItem>();
+          rows.filter(a => a.AgentStatus === 'Live').forEach(a => items.set(a.Id, agentItem(a)));
+          const v = this._newVotes(votes ? this._votesData() : null, votes, Array.from(items.values()));
+          this._votes = v;
+          return R.agents(rows, a => { const i = items.get(a.Id); return i ? v.button(i, true) : ''; });
+        });
       case 'faq':
         return this._data.faq().then(R.faq);
       case 'myFeedback':
@@ -207,10 +261,24 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
     }
   }
 
+  private _votesData(): VotesData {
+    const web = this.context.pageContext.web;
+    return new VotesData(this.context.spHttpClient, web.absoluteUrl, web.serverRelativeUrl);
+  }
+
+  private _newVotes(data: VotesData | null, votes: IVote[] | null, items: IVoteItem[]): Votes {
+    return new Votes(data, votes || [], items, this._me(), m => this._toast(m));
+  }
+
+  /** The signed-in person: their id on this site (who added a vote or a prompt) and name. */
+  private _me(): IMe {
+    return { id: Number(this.context.pageContext.legacyPageContext.userId) || -1, name: this.context.pageContext.user.displayName || '' };
+  }
+
   // Site owners get a link to the underlying list, where content is added and edited.
   private _manageLink(): string {
     const section = SECTIONS.find(s => s.key === this.properties.section);
-    if (!section || section.key === 'adoption' || section.key === 'agentUsage' || section.key === 'incentives' || section.key === 'programStatus' || section.key === 'restrictedNav' || !this.context.pageContext.web.permissions.hasPermission(SPPermission.manageLists)) return '';
+    if (!section || section.key === 'mostUseful' || section.key === 'adoption' || section.key === 'agentUsage' || section.key === 'incentives' || section.key === 'programStatus' || section.key === 'restrictedNav' || !this.context.pageContext.web.permissions.hasPermission(SPPermission.manageLists)) return '';
     return `<p class="manage"><a href="${R.esc(this._data.listUrl(section.list))}">Owners: add or edit items in the list →</a></p>`;
   }
 
@@ -274,7 +342,20 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
     if (this._adoption?.onClick(e)) return;
     if (this._agents?.onClick(e)) return;
     if (this._status?.onClick(e)) return;
+    if (this._board?.onClick(e, this.domElement)) return;
+    if (this._votes?.onClick(e, this.domElement)) return;
     const target = e.target as HTMLElement;
+    const psort = target.closest<HTMLElement>('[data-psort]');
+    if (psort) {
+      this._filter.sort = psort.getAttribute('data-psort') === 'useful' ? 'useful' : 'category';
+      this.domElement.querySelectorAll<HTMLElement>('[data-psort]').forEach(b => {
+        const on = b === psort;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      this._redrawResults();
+      return;
+    }
     const copy = target.closest<HTMLElement>('[data-copy]');
     if (copy) { this._copy(copy.getAttribute('data-copy') || ''); return; }
     const expand = target.closest<HTMLElement>('[data-expand]');
@@ -321,7 +402,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
 
   private _redrawResults(): void {
     const results = this.domElement.querySelector('[data-results]');
-    if (results) results.innerHTML = R.promptResults(this._prompts, this._filter);
+    if (results) results.innerHTML = R.promptResults(this._prompts, this._filter, this._promptVotes);
   }
 
   private _copy(text: string): void {

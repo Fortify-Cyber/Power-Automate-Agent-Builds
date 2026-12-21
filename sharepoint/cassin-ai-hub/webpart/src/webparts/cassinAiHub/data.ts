@@ -13,6 +13,10 @@ export interface IPrompt {
   Contributor?: string;
   /** Set for prompts that come from a Friday tip rather than the Prompt Library list. */
   Source?: { label: string; url: string; tip: number };
+  /** When it was added (a Friday tip's prompt: the tip's date), and who added it: for votes. */
+  Created?: string;
+  AuthorId?: number;
+  AuthorName?: string;
 }
 export interface ITip {
   Id: number; Title: string; TipNumber: number; TipDate: string; WorksWith: string;
@@ -26,6 +30,11 @@ export interface IAgent {
   Id: number; Title: string; AgentStatus: string; WhatItDoes: string; HowToStart: string; Champion: string;
   /** Rough timing for "Coming next", e.g. "Late November". */
   Expected?: string;
+  /** For votes: when it was added or listed, and who built it (AI Agents' incentive columns). */
+  Created?: string;
+  ListedOn?: string | null;
+  BuilderId?: number | null;
+  BuilderName?: string;
 }
 export interface IFaq { Id: number; Title: string; Answer: string; Topic: string }
 /** A file in the Training Materials library: a presentation, worksheet or recording. */
@@ -86,10 +95,11 @@ export class HubData {
 
   public prompts(): Promise<IPrompt[]> {
     // Only approved prompts: owners would otherwise also see pending submissions.
-    return this._items<IPrompt>(LISTS.prompts,
-      'Id,Title,PromptText,Category,Practice,WorksIn,HowToUse,WatchOuts,Featured,Contributor',
-      'OData__ModerationStatus eq 0', 'Title')
-      .then(rows => rows.map(r => ({ ...r, WorksIn: asArray(r.WorksIn) })));
+    type Row = IPrompt & { Author?: { Title?: string } | null };
+    return this._items<Row>(LISTS.prompts,
+      'Id,Title,PromptText,Category,Practice,WorksIn,HowToUse,WatchOuts,Featured,Contributor,Created,AuthorId,Author/Title',
+      'OData__ModerationStatus eq 0', 'Title', 'Author')
+      .then(rows => rows.map(({ Author, ...r }) => ({ ...r, WorksIn: asArray(r.WorksIn), AuthorName: Author?.Title || '' })));
   }
 
   public tips(): Promise<ITip[]> {
@@ -122,10 +132,15 @@ export class HubData {
   }
 
   public agents(): Promise<IAgent[]> {
-    const read = (extra: string): Promise<IAgent[]> => this._items<IAgent>(LISTS.agents,
-      `Id,Title,AgentStatus,WhatItDoes,HowToStart,Champion${extra}`, "AgentStatus ne 'Retired'", 'Id');
-    // "Expected" arrives with the deploy script's next run; until then, read without it.
-    return read(',Expected').catch(err => (/HTTP 400/.test(String(err)) ? read('') : Promise.reject(err)));
+    type Row = IAgent & { Builder?: { Title?: string } | null };
+    const read = (extra: string, expand = ''): Promise<IAgent[]> => this._items<Row>(LISTS.agents,
+      `Id,Title,AgentStatus,WhatItDoes,HowToStart,Champion,Created${extra}`, "AgentStatus ne 'Retired'", 'Id', expand)
+      .then(rows => rows.map(({ Builder, ...r }) => ({ ...r, BuilderName: Builder?.Title || '' })));
+    // Columns the deploy script adds over time; on a site that doesn't have them yet, read without.
+    const missing = (err: unknown): boolean => /HTTP 400/.test(String(err));
+    return read(',Expected,ListedOn,BuilderId,Builder/Title', 'Builder')
+      .catch(err => (missing(err) ? read(',Expected') : Promise.reject(err)))
+      .catch(err => (missing(err) ? read('') : Promise.reject(err)));
   }
 
   public roadmap(): Promise<IRoadmapItem[]> {
