@@ -61,16 +61,60 @@ export function rangeBar(scope: string, keys: RangeKey[], r: IRange, min: string
   return `<div class="rg" role="group" aria-label="Date range"><div class="ah-seg">${keys.map(btn).join('')}</div>${custom}</div>`;
 }
 
-/** A click or date change in the picker named `scope`: the new key and/or dates. */
+/** A click or date change in the picker named `scope`: the new key and/or dates. A click on a
+ *  date box is not a change (it opens the box's calendar), and a date outside the days the box
+ *  allows (as while a year is half typed) is ignored. */
 export function rangeEvent(e: Event, scope: string): { key?: RangeKey; from?: string; to?: string } | null {
   const t = e.target as HTMLElement;
+  if (!t || !t.closest) return null;
   const b = t.closest<HTMLElement>('[data-rg]');
   if (b) {
     const [s, k] = (b.getAttribute('data-rg') || '').split(':');
     return s === scope ? { key: k as RangeKey } : null;
   }
+  if (e.type === 'click') return null;
   const el = t as HTMLInputElement;
-  if (el.getAttribute && el.getAttribute('data-rg-from') === scope && isDate(el.value)) return { key: 'custom', from: el.value };
-  if (el.getAttribute && el.getAttribute('data-rg-to') === scope && isDate(el.value)) return { key: 'custom', to: el.value };
-  return null;
+  const which = el.getAttribute('data-rg-from') === scope ? 'from' : el.getAttribute('data-rg-to') === scope ? 'to' : null;
+  if (!which || !isDate(el.value)) return null;
+  const min = el.getAttribute('min'), max = el.getAttribute('max');
+  if ((min && el.value < min) || (max && el.value > max)) return null;
+  return which === 'from' ? { key: 'custom', from: el.value } : { key: 'custom', to: el.value };
+}
+
+/** Redraws `host` as `fresh` (its new version, not in the page) but leaves the element matching
+ *  `keepSel` where it is, so a date box being typed in, or with its calendar open, isn't replaced.
+ *  Only the kept element's note (`.faint`) and its other date box are brought up to date.
+ *  Returns false, changing nothing, when either version lacks the element. */
+export function redrawKeeping(host: HTMLElement, fresh: HTMLElement, keepSel: string): boolean {
+  const oldKeep = host.querySelector<HTMLElement>(keepSel), newKeep = fresh.querySelector<HTMLElement>(keepSel);
+  if (!oldKeep || !newKeep) return false;
+  const chain = (n: HTMLElement, top: HTMLElement): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    for (let x: HTMLElement | null = n; x && x !== top; x = x.parentElement) out.push(x);
+    return out;
+  };
+  const oldChain = chain(oldKeep, host), newChain = chain(newKeep, fresh);
+  if (oldChain.length !== newChain.length || oldChain[oldChain.length - 1].parentElement !== host ||
+      newChain[newChain.length - 1].parentElement !== fresh) return false;
+  // At each level from the kept element up to the host, swap in the new siblings around it.
+  for (let i = 0; i < oldChain.length; i++) {
+    const o = oldChain[i], n = newChain[i];
+    const parent = o.parentElement as HTMLElement, newParent = n.parentElement as HTMLElement;
+    Array.prototype.slice.call(parent.childNodes).forEach((c: Node) => { if (c !== o) parent.removeChild(c); });
+    let before = true;
+    Array.prototype.slice.call(newParent.childNodes).forEach((c: Node) => {
+      if (c === n) { before = false; return; }
+      if (before) parent.insertBefore(c, o); else parent.appendChild(c);
+    });
+  }
+  const oldNote = oldKeep.querySelector('.faint'), newNote = newKeep.querySelector('.faint');
+  if (oldNote && newNote) oldNote.innerHTML = newNote.innerHTML;
+  ['data-rg-from', 'data-rg-to'].forEach(attr => {
+    const o = oldKeep.querySelector<HTMLInputElement>(`input[${attr}]`), n = newKeep.querySelector<HTMLInputElement>(`input[${attr}]`);
+    if (!o || !n || o === document.activeElement) return;
+    o.setAttribute('min', n.getAttribute('min') || '');
+    o.setAttribute('max', n.getAttribute('max') || '');
+    if (o.value !== n.value) o.value = n.value;
+  });
+  return true;
 }

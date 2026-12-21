@@ -1,7 +1,7 @@
 import { MOVES, STAGES, stageOf, daysBetween, type IAdoption, type IGroupRow, type IPerson, type Move } from './adoptionModel';
 import { esc } from './render';
 import { CREDIT_PRICE, creditsInRange, dollars, type ICreditsRange, type ICreditsView } from './creditsModel';
-import { rangeBar, rangeEvent, resolveRange, type RangeKey } from './rangePicker';
+import { rangeBar, rangeEvent, redrawKeeping, resolveRange, type RangeKey } from './rangePicker';
 const CREDIT_RANGES: RangeKey[] = ['7', '28', 'mtd', 'lastmonth', '90', 'custom'];
 /** A range label inside a sentence: "last 7 days", but "November 2026" and "Nov 1 – Nov 10" as they are. */
 const inSentence = (l: string): string => (/^(Last|This|Since)\b/.test(l) ? l.charAt(0).toLowerCase() + l.slice(1) : l);
@@ -464,7 +464,12 @@ export class AdoptionView {
   private _setCreditsRange(rg: { key?: RangeKey; from?: string; to?: string }): void {
     this._cr = { ...this._cr, ...rg, key: rg.key || this._cr.key };
     const sec = this._root?.querySelector<HTMLElement>('[data-ah-view="credits"]');
-    if (sec) sec.innerHTML = this._creditsContent();
+    if (sec) {
+      // A date typed or picked: keep the date boxes in place. A button: draw it all again.
+      const fresh = document.createElement('section');
+      fresh.innerHTML = this._creditsContent();
+      if (!(rg.from || rg.to) || !redrawKeeping(sec, fresh, '.ah-range')) sec.innerHTML = fresh.innerHTML;
+    }
     this._drawCharts();
   }
 

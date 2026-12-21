@@ -33,9 +33,9 @@ const PROGRAM_START = '2027-01-01';
 const ITEM = 'agents';
 const FILE = 'agents.json';
 const FIRST_DAYS = 30;     // the first search covers the last 30 days
-const MAX_WINDOW = 30;     // later searches catch up 30 days at a time
+const MAX_WINDOW = 90;     // later searches (and a recount) catch up to 90 days at a time
 const SETTLE_DAYS = 2;     // audit records can arrive a day or more late: leave the last 2 days
-const POLL_MS = 20e3, POLL_FOR_MS = 3 * 60e3;
+const POLL_MS = 20e3, POLL_FOR_MS = 20 * 60e3;   // check every 20 s for up to 20 min while the page is open
 const CALL_MS = 45e3;
 const MAX_PAGES = 1000;
 
@@ -90,55 +90,70 @@ export class AgentsData {
     return { build, problem: null, refresh, ...base };
   }
 
-  // Picks up a finished search, or starts the next one, and waits a few minutes for it while
-  // the page is open. Resolves to the new counts, or null when there's nothing new yet.
+  // Picks up a finished search, or starts the next one, and keeps going while the page is open:
+  // after one window is counted the next is started, until the counts reach two days ago or
+  // POLL_FOR_MS has passed. Resolves to the counts as they now stand (with any search still
+  // running in `pending`, so the page can say so), or null when there was nothing to do.
   private async _refresh(store: IAgentStore, itemId: number | null, savings: ITimeSaving[], names: Map<string, string>, noSavings: boolean): Promise<IAgentStore | null> {
     let s = store;
+    let id = itemId;
+    let changed = false;
     const lastFull = addDays(todayUtc(), -SETTLE_DAYS);
-    if (!s.pending) {
-      // A recount picks up from the old first day (30 days at a time, like any catch-up).
-      const start = s.through ? addDays(s.through, 1) : (s.recountFrom && s.recountFrom <= lastFull ? s.recountFrom : addDays(lastFull, -(FIRST_DAYS - 1)));
-      if (start > lastFull) return null;
-      const end = addDays(start, MAX_WINDOW - 1) < lastFull ? addDays(start, MAX_WINDOW - 1) : lastFull;
-      // Two searches, because Microsoft's filters narrow each other: Copilot interactions
-      // (agents and plugins), and app opens (apps built in Microsoft Frontier).
-      const [queryId, appQueryId] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
-      s = { ...s, pending: { queryId, appQueryId, start, end, createdAt: new Date().toISOString() } };
-      itemId = await this._writeStore(s, itemId);
-    }
-    const p = s.pending as NonNullable<IAgentStore['pending']>;
-    let appQueryId = p.appQueryId || null;
     const started = Date.now();
     for (;;) {
+      if (!s.pending) {
+        // A recount picks up from the old first day; a catch-up covers up to MAX_WINDOW days.
+        const start = s.through ? addDays(s.through, 1) : (s.recountFrom && s.recountFrom <= lastFull ? s.recountFrom : addDays(lastFull, -(FIRST_DAYS - 1)));
+        if (start > lastFull) return changed ? s : null;
+        const end = addDays(start, MAX_WINDOW - 1) < lastFull ? addDays(start, MAX_WINDOW - 1) : lastFull;
+        // Two searches, because Microsoft's filters narrow each other: Copilot interactions
+        // (agents and plugins), and app opens (apps built in Microsoft Frontier).
+        const [queryId, appQueryId] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
+        s = { ...s, pending: { queryId, appQueryId, start, end, createdAt: new Date().toISOString() } };
+        id = await this._writeStore(s, id);
+        changed = true;
+      }
+      const p = s.pending as NonNullable<IAgentStore['pending']>;
+      const ready = await this._waitFor(p, s, id, started);
+      if (!ready) return s;   // still searching: the page shows the dates it is waiting on
+      const { hits, acts } = await this._records(p.queryId);
+      if (ready.app) {
+        const apps = await this._records(ready.app);
+        apps.hits.forEach(h => hits.push(h));
+        apps.acts.forEach(a => acts.push(a));
+      }
+      s = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
+      changed = true;
+      await this._writeStore(s, id);
+      this._saveStandings(s, names);
+      if (!noSavings) await this._addNewAgents(s, savings).catch(err => console.warn('Cassin AI Hub tools: could not add new tools to the time savings list', err));
+      console.info(`Cassin AI Hub tools: counted ${hits.length} tool records for ${p.start} to ${p.end}`);
+      if (Date.now() - started > POLL_FOR_MS) return s;
+    }
+  }
+
+  /** Waits for a pending search (both parts). Resolves to the app-open search id to read (or
+   *  null without one) once done, or null when the page has waited POLL_FOR_MS. */
+  private async _waitFor(p: NonNullable<IAgentStore['pending']>, s: IAgentStore, id: number | null, started: number): Promise<{ app: string | null } | null> {
+    let app = p.appQueryId || null;
+    for (;;) {
       const status = await this._status(p.queryId);
-      let appStatus = appQueryId ? await this._status(appQueryId) : 'succeeded';
+      let appStatus = app ? await this._status(app) : 'succeeded';
       if (appStatus === 'failed' || appStatus === 'cancelled' || appStatus === 'gone') {
         // App opens are a Microsoft preview: count agents and plugins without them this time.
         console.warn(`Cassin AI Hub tools: the app-open search ended as "${appStatus}"; counting without app opens for ${p.start} to ${p.end}`);
-        appQueryId = null; appStatus = 'succeeded';
+        app = null; appStatus = 'succeeded';
       }
-      if (status === 'succeeded' && appStatus === 'succeeded') break;
+      if (status === 'succeeded' && appStatus === 'succeeded') return { app };
       if (status === 'failed' || status === 'cancelled' || status === 'gone' ||
           (Date.now() - Date.parse(p.createdAt) > 24 * 3600e3)) {
         // Start again on the next visit.
-        await this._writeStore({ ...s, pending: null }, itemId);
+        await this._writeStore({ ...s, pending: null }, id);
         throw new AdoptionError(`Microsoft's audit search ${status === 'gone' ? 'is no longer available' : `ended as "${status}"`}; a new one starts on the next visit.`, 'other');
       }
       if (Date.now() - started > POLL_FOR_MS) return null;
       await sleep(POLL_MS);
     }
-    const { hits, acts } = await this._records(p.queryId);
-    if (appQueryId) {
-      const apps = await this._records(appQueryId);
-      apps.hits.forEach(h => hits.push(h));
-      apps.acts.forEach(a => acts.push(a));
-    }
-    const merged = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
-    await this._writeStore(merged, itemId);
-    this._saveStandings(merged, names);
-    if (!noSavings) await this._addNewAgents(merged, savings).catch(err => console.warn('Cassin AI Hub agents: could not add new agents to the time savings list', err));
-    console.info(`Cassin AI Hub tools: counted ${hits.length} tool records for ${p.start} to ${p.end}`);
-    return merged;
   }
 
   // ---- Microsoft Graph: the audit log ----------------------------------------

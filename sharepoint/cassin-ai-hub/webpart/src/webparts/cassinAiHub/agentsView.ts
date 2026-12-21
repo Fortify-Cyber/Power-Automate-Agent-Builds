@@ -1,7 +1,7 @@
 import type { AdoptionError } from './adoptionData';
 import type { IAgentRow, IAgentsView } from './agentsModel';
 import type { AgentsBuild } from './agentsData';
-import { rangeBar, rangeEvent, resolveRange, type RangeKey } from './rangePicker';
+import { rangeBar, rangeEvent, redrawKeeping, resolveRange, type RangeKey } from './rangePicker';
 import { esc } from './render';
 import { CREDIT_PRICE, dollars } from './creditsModel';
 
@@ -97,12 +97,20 @@ export class AgentsView {
   private _setRange(rg: { key?: RangeKey; from?: string; to?: string }): void {
     this._range = { ...this._range, ...rg, key: rg.key || this._range.key };
     this._v = this._rebuild();
-    this._redraw();
+    // A date typed or picked: keep the date boxes in place. A button: draw it all again.
+    this._redraw(!!(rg.from || rg.to));
   }
 
-  private _redraw(): void {
+  private _redraw(keepDates = false): void {
     const el = this._root?.querySelector<HTMLElement>('.ag');
-    if (el) el.outerHTML = this.html();
+    if (!el) return;
+    if (keepDates) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = this.html();
+      const fresh = tmp.firstElementChild as HTMLElement | null;
+      if (fresh && redrawKeeping(el, fresh, '.ag-range')) return;
+    }
+    el.outerHTML = this.html();
   }
 
   private _status(): string {
@@ -120,7 +128,8 @@ export class AgentsView {
     }
     const pending = v.pending;
     if (this._searching) {
-      out.push(`<div class="ah-info">Searching Microsoft's audit log for ${pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : 'newer days'}. This can take a few minutes; if it takes longer, the results appear the next time this page is opened.</div>`);
+      const days = pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : v.through ? `the days after ${longDate(v.through)}` : 'tool use';
+      out.push(`<div class="ah-info">Searching Microsoft's audit log for ${days}. Microsoft usually takes 5 to 15 minutes; keep this page open and the new figures appear here. If it's closed first, they're added the next time this page is opened.</div>`);
     } else if (pending) {
       out.push(`<div class="ah-info">Microsoft is still searching the audit log for ${shortDate(pending.start)} to ${longDate(pending.end)}. Those days are added the next time this page is opened by an account that can search the audit log (such as AI Admin).</div>`);
     }
