@@ -62,7 +62,14 @@ export interface IAgentStore {
   /** The first day counted. */
   since: string | null;
   /** A search Microsoft is still running: picked up on a later visit. */
-  pending: { queryId: string; appQueryId?: string | null; appProblem?: string | null; start: string; end: string; createdAt: string } | null;
+  pending: {
+    queryId: string; appQueryId?: string | null; appProblem?: string | null; start: string; end: string; createdAt: string;
+    /** One search per app an admin has identified (by its id, and by its name as a fallback),
+     *  plus a control that should match nothing: they say which opens belong to which app. */
+    appQueries?: IAppQuery[];
+  } | null;
+  /** The ids of the apps the counts were split by: when the list changes, everything is recounted. */
+  appIds?: string;
   /** What the app-open search found for the last days counted, shown on the page so a search
    *  Microsoft refused, or records this page couldn't read, aren't silently missing. */
   apps?: {
@@ -74,6 +81,8 @@ export interface IAgentStore {
     /** Set when Graph v1.0 sent the opens without details and its beta version was tried:
      *  'named' (beta had the app names), 'empty' (it didn't) or 'error'. */
     beta?: 'named' | 'empty' | 'error';
+    /** Records Microsoft matched to each identified app ("<name> (by id)"), and to the control. */
+    byApp?: Record<string, number>;
   } | null;
   agents: Record<string, { id: string; name: string }>;
   days: Record<string, Record<string, Record<string, number>>>;
@@ -143,7 +152,36 @@ export const isMicrosoftTool = (name: string, builtBy: string): boolean =>
   builtBy.trim() ? /^microsoft\b/i.test(builtBy.trim()) : MICROSOFT_TOOLS.indexOf(normName(baseName(name))) >= 0;
 
 /** What reading an app-open search turned up, kept for the page. */
-export interface IAppDiag { why: Record<string, number>; ops: Record<string, number>; shape: string; beta?: 'named' | 'empty' | 'error' }
+export interface IAppDiag { why: Record<string, number>; ops: Record<string, number>; shape: string; beta?: 'named' | 'empty' | 'error'; byApp?: Record<string, number> }
+
+/** An app an admin has identified: its Microsoft id and the tool name its opens count under. */
+export interface IKnownApp { id: string; name: string }
+export interface IAppQuery { app: string; name: string; by: 'id' | 'name' | 'control'; queryId: string }
+/** Searched for as a control: no app has this id, so a search that finds it isn't filtering. */
+export const CONTROL_APP_ID = '00000000-dead-4bad-8bad-000000000000';
+const GUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** The app id in a Tool Time Savings "Microsoft ID" value: the app's link (…/apps/<id>) or "app:<id>". */
+export function appIdOf(value: string): string {
+  // eslint-disable-next-line @rushstack/security/no-unsafe-regexp
+  const m = new RegExp(`(?:/apps/|^\\s*app:\\s*)(${GUID})`, 'i').exec(value || '');
+  return m ? m[1].toLowerCase() : '';
+}
+/**
+ * Microsoft Graph returns app opens without saying which app, so the page asks Microsoft, per
+ * app, which opens mention that app's id. The apps are the rows of the Tool Time Savings list
+ * whose "Microsoft ID" holds the app's link. At most 7: with the two main searches and the
+ * control that makes 10, the searches Microsoft runs at once for one account.
+ */
+export function knownApps(savings: ITimeSaving[]): IKnownApp[] {
+  const out: IKnownApp[] = [];
+  savings.forEach(x => {
+    const id = appIdOf(x.agentId), name = baseName(x.name).trim();
+    if (id && name && out.length < 7 && !out.some(a => a.id === id)) out.push({ id, name });
+  });
+  return out;
+}
+/** An open Microsoft didn't name, now known to be this app's. */
+export const nameApp = (h: IAgentHit, a: IKnownApp): IAgentHit => ({ ...h, key: `app:${normName(a.name) || a.id}`, id: a.id, name: `${a.name} (app)` });
 
 /** App opens Microsoft logs without saying which app: counted together under this key. An
  *  admin can rename the row in the Tool Time Savings list (it's matched by this id). */
@@ -378,19 +416,23 @@ export function cleanStore(raw: unknown): IAgentStore {
   const p = x.pending;
   if (p && typeof p.queryId === 'string' && /^[\w-]{1,80}$/.test(p.queryId) && isDate(p.start) && isDate(p.end)) {
     const appQueryId = typeof p.appQueryId === 'string' && /^[\w-]{1,80}$/.test(p.appQueryId) ? p.appQueryId : null;
-    out.pending = { queryId: p.queryId, appQueryId, appProblem: s(p.appProblem, 300) || null, start: p.start, end: p.end, createdAt: s(p.createdAt, 40) };
+    const appQueries: IAppQuery[] = (Array.isArray(p.appQueries) ? p.appQueries : []).slice(0, 20)
+      .filter(q => q && /^[\w-]{1,80}$/.test(s(q.queryId)) && /^[0-9a-f-]{36}$/.test(s(q.app)) && (q.by === 'id' || q.by === 'name' || q.by === 'control'))
+      .map(q => ({ app: s(q.app), name: s(q.name), by: q.by, queryId: s(q.queryId) }));
+    out.pending = { queryId: p.queryId, appQueryId, appProblem: s(p.appProblem, 300) || null, start: p.start, end: p.end, createdAt: s(p.createdAt, 40), appQueries };
   }
+  if (typeof x.appIds === 'string' && /^[0-9a-f,-]{0,400}$/.test(x.appIds)) out.appIds = x.appIds;
   const ap = x.apps;
   if (ap && isDate(ap.start) && isDate(ap.end)) {
     const num = (v: unknown): number => Math.max(0, Math.min(1e7, Math.round(Number(v)) || 0));
     const tally = (v: unknown): Record<string, number> => {
       const t: Record<string, number> = {};
-      if (v && typeof v === 'object') Object.keys(v as Row).slice(0, 12).forEach(k => { if (/^[\w .()-]{1,80}$/.test(k)) t[k] = num((v as Row)[k]); });
+      if (v && typeof v === 'object') Object.keys(v as Row).slice(0, 24).forEach(k => { if (/^[\w .,&'()-]{1,100}$/.test(k)) t[k] = num((v as Row)[k]); });
       return t;
     };
     out.apps = { start: ap.start, end: ap.end, records: num(ap.records), opens: num(ap.opens), problem: s(ap.problem, 300) || null,
       why: tally(ap.why), ops: tally(ap.ops), shape: typeof ap.shape === 'string' ? ap.shape.slice(0, 4000) : '',
-      ...(ap.beta === 'named' || ap.beta === 'empty' || ap.beta === 'error' ? { beta: ap.beta } : {}) };
+      ...(ap.beta === 'named' || ap.beta === 'empty' || ap.beta === 'error' ? { beta: ap.beta } : {}), byApp: tally(ap.byApp) };
   }
   const keyOk = (k: string): boolean => k.length > 0 && k.length <= 200;
   Object.keys(x.agents || {}).forEach(k => {
@@ -467,6 +509,8 @@ export function buildAgents(store: IAgentStore, savings: ITimeSaving[], names: M
   const r = through ? (range || { from: addDays(through, -27), to: through }) : null;
   const inRange = (d: string): boolean => !!r && d >= r.from && d <= r.to;
   const byId = new Map(savings.filter(x => x.agentId).map(x => [x.agentId.toLowerCase(), x]));
+  // A row identified by its app's link also answers for that app's id.
+  savings.forEach(x => { const app = appIdOf(x.agentId); if (app && !byId.has(app)) byId.set(app, x); });
   // Two list rows can share a name (an unnamed-apps row renamed to its app): the one filled in wins.
   const byName = new Map<string, ITimeSaving>();
   savings.forEach(x => { const k = normName(x.name), cur = byName.get(k); if (!cur || (!cur.builtBy && cur.minutes === null)) byName.set(k, x); });

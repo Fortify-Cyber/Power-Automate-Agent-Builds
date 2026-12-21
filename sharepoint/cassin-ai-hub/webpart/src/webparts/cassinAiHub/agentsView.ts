@@ -131,18 +131,26 @@ export class AgentsView {
     if (v.apps && v.apps.problem) {
       out.push(`<div class="ah-warn">App opens (apps built in Microsoft Frontier, such as Deal Checklist) aren't counted for ${shortDate(v.apps.start)} to ${longDate(v.apps.end)}: Microsoft's audit search for them didn't run, so those days count agents and plugins only.<p class="detail">Microsoft's reply: <code>${esc(v.apps.problem)}</code></p></div>`);
     }
-    const unread = v.apps && !v.apps.problem ? Object.keys(v.apps.why || {}).reduce((t, k) => t + ((v.apps as NonNullable<typeof v.apps>).why as Record<string, number>)[k], 0) : 0;
-    if (v.apps && unread) {
-      const a = v.apps, why = a.why || {}, ops = a.ops || {};
-      const reasons: Record<string, string> = { operation: 'not an app open', failed: 'the open failed', name: 'no app name (counted as an unnamed app)', date: 'no date', user: 'no person' };
-      const list = (o: Record<string, number>, label?: Record<string, string>): string => Object.keys(o).map(k => `${(label && label[k]) || k}: ${o[k]}`).join(', ');
-      const detail = `Tool usage app-open search, ${a.start} to ${a.end}\nRecords from Microsoft: ${a.records}; read as app opens: ${a.opens}\nNot read: ${list(why, reasons)}\nOperations: ${list(ops)}\nLayout of one record (field names only, no values):\n${a.shape || '(none)'}`;
-      const more = `<details><summary>Details (field names only: no names, prompts or file names)</summary><pre style="white-space:pre-wrap;font-size:12px;user-select:all;max-height:320px;overflow:auto">${esc(`${detail}\nGraph beta: ${a.beta || 'not tried'}`)}</pre></details>`;
-      if ((why.name || 0) >= a.records && unread === (why.name || 0)) {
-        // Every open came without its details: Microsoft says who and when, not which app.
-        out.push(`<div class="ah-info"><b>App opens are counted, but Microsoft doesn't say which app.</b> Its audit search (through Microsoft Graph) gives who opened an app and when, with the app's name left out${a.beta === 'empty' ? ', in the preview version of Graph too' : ''}. So every app's opens are counted together in the row "Copilot apps (not named by Microsoft)". If the firm has one app, rename that row in the <a href="${esc(this._links.savingsUrl)}">Tool Time Savings list</a> to the app's name and its opens join that tool. With more than one app they can't be told apart until Microsoft includes the name.${more}</div>`);
-      } else {
-        out.push(`<div class="ah-warn">Microsoft returned ${n(a.records)} app-open record${a.records === 1 ? '' : 's'} for ${shortDate(a.start)} to ${longDate(a.end)}, but ${n(unread)} couldn't be read fully (${esc(list(why, reasons))}), so app opens may be missing or unnamed. Send the details below to Fortify.${more}</div>`);
+    // App opens: Microsoft Graph says who opened an app and when, but not which app. Apps whose
+    // link an admin has put in the Tool Time Savings list are found by searching for their id.
+    if (v.apps && !v.apps.problem && v.apps.records) {
+      const a = v.apps, why = a.why || {}, ops = a.ops || {}, byApp = a.byApp || {};
+      const unread = Object.keys(why).reduce((t, k) => t + why[k], 0), unnamed = why.name || 0;
+      const reasons: Record<string, string> = { operation: 'not an app open', failed: 'the open failed', name: 'no app name', date: 'no date', user: 'no person' };
+      const list = (o: Record<string, number>, label?: Record<string, string>): string => Object.keys(o).map(k => `${(label && label[k]) || k}: ${o[k]}`).join(', ') || 'none';
+      const detail = `Tool usage app-open search, ${a.start} to ${a.end}\nRecords from Microsoft: ${a.records}; read as app opens: ${a.opens}\nNot read or not named: ${list(why, reasons)}\nMatched to an app by Microsoft's search: ${list(byApp)}\nOperations: ${list(ops)}\nGraph beta: ${a.beta || 'not tried'}\nLayout of one record (field names only, no values):\n${a.shape || '(none)'}`;
+      const more = `<details><summary>Details (field names and counts only: no people, prompts or file names)</summary><pre style="white-space:pre-wrap;font-size:12px;user-select:all;max-height:320px;overflow:auto">${esc(detail)}</pre></details>`;
+      const listLink = `<a href="${esc(this._links.savingsUrl)}">Tool Time Savings list</a>`;
+      const hasApps = Object.keys(byApp).length > 0, ignored = (byApp['control (should be 0)'] || 0) > 0;
+      const how = `open the app, copy its address from the browser (it looks like <code>https://play.managedapps.cloud.microsoft/apps/…</code>) and paste it into "Microsoft ID" on the app's row in the ${listLink} (add a row with the app's name if it has none)`;
+      if (unread > unnamed) {
+        out.push(`<div class="ah-warn">Microsoft returned ${n(a.records)} app-open record${a.records === 1 ? '' : 's'} for ${shortDate(a.start)} to ${longDate(a.end)}, but ${n(unread - unnamed)} couldn't be read (${esc(list(why, reasons))}), so some app opens are missing. Send the details below to Fortify.${more}</div>`);
+      } else if (ignored) {
+        out.push(`<div class="ah-warn"><b>App opens can't be split by app.</b> The page asked Microsoft which opens belong to each app listed in the ${listLink}, but Microsoft's search ignored the app's id (a search for an id no app has also found records). Every app's opens stay together in "Copilot apps (not named by Microsoft)". Send the details below to Fortify.${more}</div>`);
+      } else if (unnamed && !hasApps) {
+        out.push(`<div class="ah-info"><b>App opens are counted, but not yet split by app.</b> Microsoft's audit search (through Microsoft Graph) gives who opened an app and when, with the app's name left out, so every app's opens are together in the row "Copilot apps (not named by Microsoft)". To count an app on its own: ${how}. On the next visit by AI Admin the page asks Microsoft which opens were that app's and counts everything again.${more}</div>`);
+      } else if (unnamed) {
+        out.push(`<div class="ah-info"><b>${n(a.records - unnamed)} of ${n(a.records)} app-open records belong to the apps you've identified; ${n(unnamed)} don't.</b> Those are in the row "Copilot apps (not named by Microsoft)": opens of an app that isn't identified yet. To count it on its own: ${how}.${more}</div>`);
       }
     }
     const pending = v.pending;

@@ -6,8 +6,8 @@ import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
-  addDays, APP_LAUNCH, baseName, buildAgents, cleanStore, emptyStore, firmDay, isMicrosoftTool, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord, readAppLaunch, recordShape,
-  type CreditDays, type IActivity, type IAgentHit, type IAppDiag, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
+  addDays, APP_LAUNCH, appIdOf, baseName, buildAgents, CONTROL_APP_ID, cleanStore, emptyStore, firmDay, isMicrosoftTool, knownApps, mergeActivity, mergeHits, nameApp, normName, parseActivity, parseAuditRecord, readAppLaunch, recordShape,
+  type CreditDays, type IActivity, type IAgentHit, type IAppDiag, type IAppQuery, type IKnownApp, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
 
 /** Two-digit month or day (the web part's ES2015 target has no padStart). */
@@ -57,6 +57,7 @@ const todayUtc = (): string => new Date().toISOString().slice(0, 10);
 
 export class AgentsData {
   private _graph: MSGraphClientV3 | undefined;
+  private _earlier: { at: number; list: Promise<Array<{ id?: string; displayName?: string; status?: string }>> } | undefined;
 
   public constructor(private readonly _factory: MSGraphClientFactory, private readonly _http: SPHttpClient,
                      private readonly _webUrl: string, private readonly _webRelUrl: string) {}
@@ -100,6 +101,20 @@ export class AgentsData {
     let changed = false;
     const lastFull = addDays(todayUtc(), -SETTLE_DAYS);
     const started = Date.now();
+    // Apps an admin has identified (their link in the Tool Time Savings list). Microsoft doesn't
+    // say which app an open was for, so each is searched for by id. When the list of apps
+    // changes, earlier days were split the old way: count everything again.
+    const known = knownApps(savings);
+    const sig = known.map(a => a.id).sort().join(',');
+    if (!noSavings && (s.appIds || '') !== sig) {
+      if (s.through || s.pending) {
+        s = { ...emptyStore(), recountFrom: s.since || s.recountFrom };
+        console.info('Cassin AI Hub tools: the apps identified in the Tool Time Savings list changed; counting again');
+      }
+      s = { ...s, appIds: sig };
+      id = await this._writeStore(s, id);
+      changed = true;
+    }
     for (;;) {
       if (!s.pending) {
         // A recount picks up from the old first day; a catch-up covers up to MAX_WINDOW days.
@@ -108,8 +123,15 @@ export class AgentsData {
         const end = addDays(start, MAX_WINDOW - 1) < lastFull ? addDays(start, MAX_WINDOW - 1) : lastFull;
         // Two searches, because Microsoft's filters narrow each other: Copilot interactions
         // (agents and plugins), and app opens (apps built in Microsoft Frontier).
-        const [queryId, app] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
-        s = { ...s, pending: { queryId, appQueryId: app.id, appProblem: app.problem, start, end, createdAt: new Date().toISOString() } };
+        // Then, per identified app, which opens mention its id (and, with few apps, its name, in
+        // case Microsoft's keyword search doesn't match ids), plus a control that should find none.
+        const wanted: Array<{ app: IKnownApp; by: IAppQuery['by'] }> = [];
+        known.forEach(a => { wanted.push({ app: a, by: 'id' }); if (known.length <= 3) wanted.push({ app: a, by: 'name' }); });
+        if (known.length) wanted.push({ app: { id: CONTROL_APP_ID, name: 'control' }, by: 'control' });
+        const [queryId, app, perApp] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end),
+          Promise.all(wanted.map(w => this._startAppSearch(start, end, w).then(r => ({ ...w, id: r.id }))))]);
+        const appQueries: IAppQuery[] = app.id ? perApp.filter(q => q.id).map(q => ({ app: q.app.id, name: q.app.name, by: q.by, queryId: q.id as string })) : [];
+        s = { ...s, pending: { queryId, appQueryId: app.id, appProblem: app.problem, start, end, createdAt: new Date().toISOString(), appQueries } };
         id = await this._writeStore(s, id);
         changed = true;
       }
@@ -120,7 +142,25 @@ export class AgentsData {
       let appRecords = 0, appHits: IAgentHit[] = [];
       let diag: IAppDiag = { why: {}, ops: {}, shape: '' };
       if (ready.app) {
-        const apps = await this._records(ready.app, true);
+        // Which opens Microsoft matched to which app: by id, or by name when the id found none.
+        const claimed = new Map<string, IKnownApp>();
+        const byApp: Record<string, number> = {};
+        const found: Record<string, string[]> = {};
+        for (const q of ready.appQueries) {
+          const ids: string[] = [];
+          await this._pages(q.queryId, false, r => { if (typeof r.id === 'string') ids.push(r.id); });
+          found[`${q.by}|${q.app}`] = ids;
+          byApp[q.by === 'control' ? 'control (should be 0)' : `${q.name} (by ${q.by})`] = ids.length;
+        }
+        // A control that finds records means Microsoft ignored the keyword: nothing can be split.
+        const filtering = !(found[`control|${CONTROL_APP_ID}`] || []).length;
+        if (filtering) {
+          ready.appQueries.filter(q => q.by === 'id').forEach(q => (found[`id|${q.app}`] || []).forEach(r => { if (!claimed.has(r)) claimed.set(r, { id: q.app, name: q.name }); }));
+          ready.appQueries.filter(q => q.by === 'name' && !(found[`id|${q.app}`] || []).length)
+            .forEach(q => (found[`name|${q.app}`] || []).forEach(r => { if (!claimed.has(r)) claimed.set(r, { id: q.app, name: q.name }); }));
+        }
+        const apps = await this._records(ready.app, true, claimed);
+        if (ready.appQueries.length) apps.diag.byApp = byApp;
         appRecords = apps.count;
         appHits = apps.hits.filter(h => h.app);
         diag = apps.diag;
@@ -142,19 +182,27 @@ export class AgentsData {
 
   /** Waits for a pending search (both parts). Resolves to the app-open search id to read (or
    *  null without one) once done, or null when the page has waited POLL_FOR_MS. */
-  private async _waitFor(p: NonNullable<IAgentStore['pending']>, s: IAgentStore, id: number | null, started: number): Promise<{ app: string | null; problem?: string } | null> {
+  private async _waitFor(p: NonNullable<IAgentStore['pending']>, s: IAgentStore, id: number | null, started: number): Promise<{ app: string | null; problem?: string; appQueries: IAppQuery[] } | null> {
     let app = p.appQueryId || null;
     let problem: string | undefined;
+    let appQueries = p.appQueries || [];
     for (;;) {
       const status = await this._status(p.queryId);
       let appStatus = app ? await this._status(app) : 'succeeded';
+      // The per-app searches: one Microsoft drops is left out (its app's opens stay unnamed).
+      let perAppDone = true;
+      for (const q of appQueries.slice()) {
+        const st = app ? await this._status(q.queryId).catch(() => 'failed') : 'failed';
+        if (st === 'failed' || st === 'cancelled' || st === 'gone') appQueries = appQueries.filter(x => x !== q);
+        else if (st !== 'succeeded') perAppDone = false;
+      }
       if (appStatus === 'failed' || appStatus === 'cancelled' || appStatus === 'gone') {
         // App opens are a Microsoft preview: count agents and plugins without them this time.
         console.warn(`Cassin AI Hub tools: the app-open search ended as "${appStatus}"; counting without app opens for ${p.start} to ${p.end}`);
         problem = `Microsoft's search ended as "${appStatus}"`;
         app = null; appStatus = 'succeeded';
       }
-      if (status === 'succeeded' && appStatus === 'succeeded') return { app, problem };
+      if (status === 'succeeded' && appStatus === 'succeeded' && perAppDone) return { app, problem, appQueries: app ? appQueries : [] };
       if (status === 'failed' || status === 'cancelled' || status === 'gone' ||
           (Date.now() - Date.parse(p.createdAt) > 24 * 3600e3)) {
         // Start again on the next visit.
@@ -196,17 +244,22 @@ export class AgentsData {
     } catch (err) { throw this._explain(err); }
   }
 
-  /** The app-open search; null when Microsoft won't run it (the record type is a preview). */
-  private async _startAppSearch(start: string, end: string): Promise<{ id: string | null; problem: string | null }> {
+  /** The app-open search; null when Microsoft won't run it (the record type is a preview).
+   *  With `only`, the opens that mention one app's id (or name): Microsoft's keyword filter
+   *  runs on its own full copy of the record, which has the app details Graph leaves out. */
+  private async _startAppSearch(start: string, end: string, only?: { app: IKnownApp; by: IAppQuery['by'] }): Promise<{ id: string | null; problem: string | null }> {
     try {
       const client = await this._client();
-      const earlier = await this._findSearch(`Cassin AI Hub app opens ${start} to ${end}`);
+      const keyword = only ? (only.by === 'name' ? only.app.name : only.app.id) : '';
+      const displayName = `Cassin AI Hub app opens ${start} to ${end}${only ? ` ${only.by} ${keyword}`.slice(0, 120) : ''}`;
+      const earlier = await this._findSearch(displayName);
       if (earlier) return { id: earlier, problem: null };
       const res = await withTimeout(client.api('/security/auditLog/queries').post({
-        displayName: `Cassin AI Hub app opens ${start} to ${end}`,
+        displayName,
         filterStartDateTime: `${start}T00:00:00Z`,
         filterEndDateTime: `${addDays(end, 1)}T00:00:00Z`,
-        operationFilters: [APP_LAUNCH]
+        operationFilters: [APP_LAUNCH],
+        ...(only ? { keywordFilter: keyword } : {})
       }) as Promise<{ id?: string }>, CALL_MS, 'Microsoft Graph');
       return res?.id ? { id: res.id, problem: null } : { id: null, problem: 'Microsoft returned no search id' };
     } catch (err) {
@@ -230,20 +283,28 @@ export class AgentsData {
   /** A finished search for the same days, left by an earlier visit (Microsoft keeps searches for
    *  30 days): reused, so counting again doesn't wait for a new search. */
   private async _findSearch(name: string): Promise<string | null> {
-    try {
-      const client = await this._client();
-      let next: string | undefined = '/security/auditLog/queries';
-      for (let i = 0; next && i < 5; i++) {
-        const page: { value?: Array<{ id?: string; displayName?: string; status?: string }>; '@odata.nextLink'?: string } =
-          await withTimeout(client.api(next).get() as Promise<typeof page>, CALL_MS, 'Microsoft Graph');
-        const hit = (page.value || []).find(q => q.displayName === name && q.status === 'succeeded' && typeof q.id === 'string' && /^[\w-]{1,80}$/.test(q.id));
-        if (hit) return hit.id as string;
-        next = page['@odata.nextLink'];
-      }
-    } catch (err) {
-      console.info('Cassin AI Hub tools: could not list earlier audit searches; starting a new one', err);
+    type Q = { id?: string; displayName?: string; status?: string };
+    // Listed once for the searches started together.
+    if (!this._earlier || Date.now() - this._earlier.at > 60e3) {
+      const list = (async (): Promise<Q[]> => {
+        const all: Q[] = [];
+        try {
+          const client = await this._client();
+          let next: string | undefined = '/security/auditLog/queries';
+          for (let i = 0; next && i < 5; i++) {
+            const page: { value?: Q[]; '@odata.nextLink'?: string } = await withTimeout(client.api(next).get() as Promise<typeof page>, CALL_MS, 'Microsoft Graph');
+            (page.value || []).forEach(q => all.push(q));
+            next = page['@odata.nextLink'];
+          }
+        } catch (err) {
+          console.info('Cassin AI Hub tools: could not list earlier audit searches; starting new ones', err);
+        }
+        return all;
+      })();
+      this._earlier = { at: Date.now(), list };
     }
-    return null;
+    const hit = (await this._earlier.list).find(q => q.displayName === name && q.status === 'succeeded' && typeof q.id === 'string' && /^[\w-]{1,80}$/.test(q.id));
+    return hit ? hit.id as string : null;
   }
 
   /** Every record of a finished search, a page at a time, from Graph v1.0 or beta. */
@@ -275,7 +336,7 @@ export class AgentsData {
     return count;
   }
 
-  private async _records(id: string, appSearch = false): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number; diag: IAppDiag }> {
+  private async _records(id: string, appSearch = false, claimed: Map<string, IKnownApp> = new Map()): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number; diag: IAppDiag }> {
     let diag: IAppDiag = { why: {}, ops: {}, shape: '' };
     let hits: IAgentHit[] = [];
     const acts: IActivity[] = [];
@@ -284,12 +345,17 @@ export class AgentsData {
         // Every record of this search should be an app open: note any that can't be read,
         // and the layout (field names only) of the first, so the page can say why.
         const res = readAppLaunch(r);
-        if (res.why) {
+        // An open Microsoft sent without its app, matched to an identified app by a per-app search.
+        const app = res.why === 'name' && res.hit && typeof r.id === 'string' ? claimed.get(r.id) : undefined;
+        if (res.why && !app) {
           d.why[res.why] = (d.why[res.why] || 0) + 1;
           if (!d.shape) d.shape = recordShape(r);
         }
         const op = String((r as { operation?: unknown }).operation || '(none)').replace(/[^\w .()-]/g, '').slice(0, 80);
         if (op in d.ops || Object.keys(d.ops).length < 8) d.ops[op] = (d.ops[op] || 0) + 1;
+        if (res.hit) into.push(app ? nameApp(res.hit, app) : res.hit);
+        if (withActs) { const a = parseActivity(r); if (a) acts.push(a); }
+        return;
       }
       const h = parseAuditRecord(r); if (h) into.push(h);
       if (withActs) { const a = parseActivity(r); if (a) acts.push(a); }
@@ -297,7 +363,7 @@ export class AgentsData {
     const count = await this._pages(id, false, read(hits, diag, true));
     // Graph v1.0 returns app opens with their details empty (no app name). Its beta version may
     // include them: read the same search again there, and use that when it names the apps.
-    if (appSearch && count && (diag.why.name || 0) >= count) {
+    if (appSearch && count && !claimed.size && (diag.why.name || 0) >= count) {
       const betaHits: IAgentHit[] = [];
       const betaDiag: IAppDiag = { why: {}, ops: {}, shape: '' };
       try {
@@ -474,6 +540,7 @@ export class AgentsData {
     const api = this._listApi(SAVINGS_LIST);
     const headers = { Accept: 'application/json;odata=nometadata', 'Content-Type': 'application/json;odata=nometadata' };
     const byId = new Set(savings.filter(x => x.agentId).map(x => x.agentId.toLowerCase()));
+    savings.forEach(x => { const app = appIdOf(x.agentId); if (app) byId.add(app); });
     const byName = new Map(savings.map(x => [normName(x.name), x]));
     for (const key of Object.keys(store.agents)) {
       const a = store.agents[key];
