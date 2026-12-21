@@ -2,7 +2,7 @@ import type { MSGraphClientFactory, MSGraphClientV3, SPHttpClient } from '@micro
 import { SPHttpClient as Http } from '@microsoft/sp-http';
 
 import {
-  buildAdoption, cleanStored, currentRows, makeSnapshot, parseCsv, parseTrend, parseUsage,
+  buildAdoption, cleanStored, currentRows, makeSnapshot, onePerMonth, parseCsv, parseTrend, parseUsage,
   type IAdoption, type IDirectoryUser, type ISnapshot, type IStoredAdoption, type IUsageReport, type ITrendPoint, type Row
 } from './adoptionModel';
 import { LISTS } from './data';
@@ -102,7 +102,10 @@ export class AdoptionData {
 
   public async load(): Promise<IAdoptionLoad> {
     const storedP = withTimeout(this._readLatest(), 30e3, 'SharePoint').catch(() => null);
-    const snapshots = await withTimeout(this._snapshots(), 30e3, 'SharePoint').catch(() => [] as ISnapshot[]);
+    // null when the history list couldn't be read: then this visit doesn't save a month, so it
+    // can't add a second row for a month that's already there.
+    const read = await withTimeout(this._snapshots(), 30e3, 'SharePoint').catch(() => null);
+    const snapshots = read || [];
     let live: ILive;
     try {
       live = await withTimeout(this._live(), REPORTS_MS, "Microsoft's Copilot usage reports");
@@ -128,7 +131,7 @@ export class AdoptionData {
     const model = buildAdoption({ ...live, snapshots });
     let saved = false, shared = false;
     const canSave = !!model.refresh && !model.namesHidden;
-    if (canSave && model.hasDays) {
+    if (canSave && model.hasDays && read) {
       saved = await withTimeout(this._saveSnapshot(makeSnapshot(currentRows(live.usage28.rows, live.directory), model.refresh as string, model.licensed), snapshots), 30e3, 'SharePoint').catch(err => {
         console.warn('Cassin AI Hub: could not save this month\'s adoption snapshot', err);
         return false;
@@ -395,10 +398,10 @@ export class AdoptionData {
     return `${this._webUrl}/_api/web/GetList('${encodeURIComponent(path)}')`;
   }
 
-  private async _snapshots(): Promise<ISnapshot[]> {
+  private async _snapshots(): Promise<ISnapshot[] | null> {
     const res = await this._http.get(`${this._listApi()}/items?$select=Id,Title,Snapshot&$top=60&$orderby=Title desc`,
       Http.configurations.v1, { headers: { Accept: 'application/json;odata=nometadata' } });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const body = await res.json() as { value: Array<{ Id: number; Title: string; Snapshot: string }> };
     const out: ISnapshot[] = [];
     body.value.forEach(item => {
@@ -411,9 +414,17 @@ export class AdoptionData {
   }
 
   // One row per month. A later report for the same month replaces the earlier one, so the
-  // month ends up with the window closest to its end.
+  // month ends up with the window closest to its end. Extra rows for a month (from before this
+  // check, or two admins at once) are deleted.
   private async _saveSnapshot(snap: ISnapshot, existing: ISnapshot[]): Promise<boolean> {
-    const found = existing.find(s => s.month === snap.month);
+    const { kept, extra } = onePerMonth(existing.filter(s => /^\d{4}-\d{2}$/.test(s.month)));
+    for (const s of extra) {
+      if (!s.id) continue;
+      const del = await this._http.post(`${this._listApi()}/items(${s.id})`, Http.configurations.v1,
+        { headers: { 'X-HTTP-Method': 'DELETE', 'IF-MATCH': '*' } });
+      if (del.ok) console.info(`Cassin AI Hub adoption: removed a duplicate history row for ${s.month}`);
+    }
+    const found = kept.find(s => s.month === snap.month);
     if (found && found.refresh >= snap.refresh) return false;
     const body = JSON.stringify({ Title: snap.month, RefreshDate: snap.refresh, Snapshot: JSON.stringify(snap) });
     const headers: Record<string, string> = { Accept: 'application/json;odata=nometadata', 'Content-Type': 'application/json;odata=nometadata' };

@@ -136,10 +136,15 @@ export function buildStandings(input: IIncentiveInput): IStandings {
     }
   }
 
-  // ---- agents: listing, colleague adoption, top agent
+  // ---- tools: listing, colleague adoption, top tool
+  // An app is counted as "<name> (app)", apart from an agent of the same name, so the hub
+  // title "Deal Checklist" matches both the app and an earlier agent called that.
   const keyFor = (a: IHubAgent): string[] => {
     const want = new Set([normName(a.msName || ''), normName(a.title)].filter(Boolean));
-    return Object.keys(store.agents).filter(k => want.has(normName(store.agents[k].name)));
+    return Object.keys(store.agents).filter(k => {
+      const name = store.agents[k].name;
+      return want.has(normName(name)) || (k.indexOf('app:') === 0 && want.has(normName(name.replace(/\s*\(app\)\s*$/i, ''))));
+    });
   };
   /** Colleagues' runs of an agent per person over [from, to] (the builder's own runs left out). */
   const colleagueRuns = (keys: string[], builder: string, from: string, to: string, each?: (d: string, runs: Map<string, number>) => boolean): Map<string, number> => {

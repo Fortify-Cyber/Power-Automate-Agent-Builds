@@ -21,7 +21,8 @@
 // one open). One open is one run: launches of the same app by the same person within a minute
 // count once. The Copilot calls an app makes while open are logged without its name and aren't
 // counted, so a run is the open, whatever the person did in the app. This record type comes
-// from a Microsoft preview and may change.
+// from a Microsoft preview and may change. Apps are listed as "<name> (app)", so an app and an
+// agent with the same name (an app that replaced an agent) are counted apart.
 //
 // Tools are counted by name, not by Microsoft's agent id: the same agent can show up under
 // several ids (Microsoft logs some conversations once per id, and an agent republished or
@@ -44,7 +45,7 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 5;
+  cv: 6;
   /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
    *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
   users: string[];
@@ -61,7 +62,7 @@ export interface IAgentStore {
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 5, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 6, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
 
 
 const DAY = 864e5;
@@ -126,8 +127,9 @@ export function parseAppLaunch(rec: Row): IAgentHit | null {
   if (!isDate(day)) return null;
   const upn = (s(rec.userPrincipalName) || p['enduser.principal_name'] || s(find(data, 'UserId'))).toLowerCase();
   if (!upn) return null;
-  const key = name && normName(name) ? `name:${normName(name)}` : `app:${id.toLowerCase()}`;
-  return { day, key, id, name: name || `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})`, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true };
+  // Kept apart from an agent of the same name (an app often replaces an agent): "<name> (app)".
+  const key = name && normName(name) ? `app:${normName(name)}` : `app:id:${id.toLowerCase()}`;
+  return { day, key, id, name: name ? `${name} (app)` : `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})`, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true };
 }
 
 /**
@@ -245,10 +247,10 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 5) {
+  if ((x as { cv?: unknown }).cv !== 6) {
     // Counted an older way (by agent id, so repeats; without Copilot Studio apps; without
-    // daily Copilot use for the incentive program; or without app opens): start again from
-    // the same first day.
+    // daily Copilot use for the incentive program; without app opens; or with an app and an
+    // agent of the same name counted together): start again from the same first day.
     out.recountFrom = isDate(x.since) ? x.since : null;
     return out;
   }

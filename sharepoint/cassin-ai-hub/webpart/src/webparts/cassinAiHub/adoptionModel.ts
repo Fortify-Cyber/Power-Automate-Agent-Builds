@@ -244,6 +244,22 @@ export interface ISnapshot {
   id?: number;
 }
 
+/** One snapshot per month: when the history list has two rows for a month (a save whose read
+ *  of the list failed, or two admins at once), the one with the latest window wins, and the
+ *  others are returned as `extra` so they can be removed. */
+export function onePerMonth(snaps: ISnapshot[]): { kept: ISnapshot[]; extra: ISnapshot[] } {
+  const best = new Map<string, ISnapshot>();
+  const extra: ISnapshot[] = [];
+  snaps.forEach(s => {
+    const b = best.get(s.month);
+    if (!b) { best.set(s.month, s); return; }
+    const later = s.refresh > b.refresh || (s.refresh === b.refresh && (s.id || 0) > (b.id || 0));
+    extra.push(later ? b : s);
+    if (later) best.set(s.month, s);
+  });
+  return { kept: Array.from(best.values()), extra };
+}
+
 /** The month a 28-day window ending on `refresh` mostly covers (YYYY-MM). */
 export const snapshotMonth = (refresh: string): string => isoDate(new Date(toDate(refresh).getTime() - 14 * DAY)).slice(0, 7);
 
@@ -437,7 +453,7 @@ export function buildAdoption(input: IAdoptionInput): IAdoption {
   const current = refresh ? snapshotMonth(refresh) : '';
   // Snapshots come back from a SharePoint list that admins can edit by hand, so keep only
   // well-formed months and numbers: nothing from the list reaches the page as text.
-  const snaps = input.snapshots.map(cleanSnapshot).filter((s): s is ISnapshot => !!s && s.month < current).sort((a, b) => a.month.localeCompare(b.month))
+  const snaps = onePerMonth(input.snapshots.map(cleanSnapshot).filter((s): s is ISnapshot => !!s && s.month < current)).kept.sort((a, b) => a.month.localeCompare(b.month))
     .slice(-(input.maxMonths ?? 6));
 
   // Copilot credits per person (Cowork and the other pay-as-you-go services), matched to the
