@@ -5,7 +5,7 @@ import { rangeBar, rangeEvent, resolveRange, type RangeKey } from './rangePicker
 import { esc } from './render';
 import { CREDIT_PRICE, dollars } from './creditsModel';
 
-// The admin "Agent usage" page: which agents are used, how often, who built them, and the
+// The admin "Tool usage" page: which tools are used, how often, who built them, and the
 // time they save. Every value from Microsoft or a list goes through esc().
 
 const longDate = (d: string): string => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -116,7 +116,7 @@ export class AgentsView {
       out.push(`<div class="ah-warn">${why}${this._problem.message ? `<p class="detail">Microsoft's reply: <code>${esc(this._problem.message.slice(0, 300))}</code></p>` : ''}</div>`);
     }
     if (this._links.savingsMissing) {
-      out.push('<div class="ah-warn">The Agent Time Savings list isn\'t on this site yet, so time saved and "built by" can\'t be shown. Run the deploy script again to add it.</div>');
+      out.push('<div class="ah-warn">The Tool Time Savings list isn\'t on this site yet, so time saved and "built by" can\'t be shown. Run the deploy script again to add it.</div>');
     }
     const pending = v.pending;
     if (this._searching) {
@@ -129,12 +129,12 @@ export class AgentsView {
 
   private _empty(): string {
     if (!this._v.through && this._v.recountFrom) {
-      return `<div class="ah-info">Agent use is being recounted from ${longDate(this._v.recountFrom)}, now including apps built in Copilot Studio, with agents Microsoft lists under more than one id combined and conversations it logs twice counted once. The figures appear when Microsoft's audit search finishes: on this visit if it's quick, otherwise the next time an account that can search the audit log (such as AI Admin) opens this page.</div>`;
+      return `<div class="ah-info">Tool use is being recounted from ${longDate(this._v.recountFrom)}, now including app opens (apps built in Microsoft Frontier), with tools Microsoft lists under more than one id combined and conversations it logs twice counted once. The figures appear when Microsoft's audit search finishes: on this visit if it's quick, otherwise the next time an account that can search the audit log (such as AI Admin) opens this page.</div>`;
     }
     if (!this._v.through) {
-      return '<div class="ah-info">No agent use counted yet. The first count covers the last 30 days and starts the first time an account that can search Microsoft\'s audit log (such as AI Admin) opens this page.</div>';
+      return '<div class="ah-info">No tool use counted yet. The first count covers the last 30 days and starts the first time an account that can search Microsoft\'s audit log (such as AI Admin) opens this page.</div>';
     }
-    return `<div class="ah-info">No one used a Copilot agent between ${longDate(this._v.since || this._v.through)} and ${longDate(this._v.through)}.</div>`;
+    return `<div class="ah-info">No one used a Copilot tool between ${longDate(this._v.since || this._v.through)} and ${longDate(this._v.through)}.</div>`;
   }
 
   private _picker(): string {
@@ -151,10 +151,10 @@ export class AgentsView {
     const tile = (k: string, val: string, sub: string, accent = false): string =>
       `<div class="ah-tile${accent ? ' accent' : ''}"><div class="k">${k}</div><div class="v">${val}</div><div class="s">${sub}</div></div>`;
     return `<div class="ah-tiles">
-      ${tile(`Agent runs, ${this._rangeLabel()}`, n(v.runsR), `${v.peopleR} ${v.peopleR === 1 ? 'person' : 'people'}, ${v.agentsR} agent${v.agentsR === 1 ? '' : 's'}`)}
+      ${tile(`Tool runs, ${this._rangeLabel()}`, n(v.runsR), `${v.peopleR} ${v.peopleR === 1 ? 'person' : 'people'}, ${v.agentsR} tool${v.agentsR === 1 ? '' : 's'}`)}
       ${tile(`Time saved, ${this._rangeLabel()}`, hours(v.savedR), 'Estimate: runs × minutes per run', true)}
       ${tile(`Time saved since ${v.since ? shortDate(v.since) : 'counting began'}`, hours(v.savedAll), `${n(v.runsAll)} runs in all`, true)}
-      ${tile('Agents used', String(v.rows.length), v.noMinutes ? `${v.noMinutes} without a time estimate yet` : 'All have a time estimate')}
+      ${tile('Tools used', String(v.rows.length), v.noMinutes ? `${v.noMinutes} without a time estimate yet` : 'All have a time estimate')}
     </div>`;
   }
 
@@ -190,10 +190,10 @@ export class AgentsView {
       const people = r.users.slice(0, 50).map(u => `<li><span>${esc(u.name || u.upn)}</span><span class="faint">${n(u.runsR)} in range · ${n(u.runsAll)} in all</span></li>`).join('');
       return `${main}<tr class="ag-detail"><td colspan="${v.hasCredits ? 12 : 10}"><div class="ag-people"><b>Who uses it</b> <span class="faint">(${r.users.length})</span><ul>${people}</ul>${r.users.length > 50 ? '<p class="faint">Top 50 shown.</p>' : ''}</div></td></tr>`;
     }).join('');
-    return `<div class="ah-panel"><h3>Agents <span class="count">(${v.rows.length})</span></h3>
-      <p class="hint">Runs, people, time saved and credits are for ${this._rangeLabel()}; the "since" columns are the running totals. Each conversation with an agent counts as one run. Select an agent to see who uses it.${v.hasCredits && v.creditsFrom && v.range && v.range.from < v.creditsFrom ? ` Credits are kept from ${shortDate(v.creditsFrom)}, so earlier days in the range have none.` : ''}</p>
+    return `<div class="ah-panel"><h3>Tools <span class="count">(${v.rows.length})</span></h3>
+      <p class="hint">Runs, people, time saved and credits are for ${this._rangeLabel()}; the "since" columns are the running totals. Each conversation with an agent or plugin counts as one run, and so does each time someone opens an app. Select a tool to see who uses it.${v.hasCredits && v.creditsFrom && v.range && v.range.from < v.creditsFrom ? ` Credits are kept from ${shortDate(v.creditsFrom)}, so earlier days in the range have none.` : ''}</p>
       <div class="scroll"><table class="ag-table"><thead><tr>
-        ${th('name', 'Agent', '')}<th>Built by</th>${th('runsR', 'Runs')}<th class="n">People</th><th>8 weeks to ${v.range ? shortDate(v.range.to) : ''}</th><th>Last used</th>
+        ${th('name', 'Tool', '')}<th>Built by</th>${th('runsR', 'Runs')}<th class="n">People</th><th>8 weeks to ${v.range ? shortDate(v.range.to) : ''}</th><th>Last used</th>
         ${th('runsAll', `Runs since ${since}`)}<th class="n">Min per run</th><th class="n">Time saved</th>${th('saved', `Time saved since ${since}`)}
         ${v.hasCredits ? `<th class="n" title="Copilot credits in the range">Credits</th><th class="n" title="Credits x $${CREDIT_PRICE.toFixed(2)} per credit (estimate)">Cost</th>` : ''}
       </tr></thead><tbody>${body}</tbody></table></div></div>`;
@@ -209,8 +209,8 @@ export class AgentsView {
 
   private _note(): string {
     const v = this._v;
-    return `<p class="ah-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. A run counts once the agent answers: Microsoft doesn't record whether an agent's task was finished.
-      Time saved is an estimate: the minutes per run and "built by" come from the admin-only <a href="${esc(this._links.savingsUrl)}">Agent Time Savings list</a>, where you can change them (a change applies to every run counted). Agents seen for the first time are added to that list for you to fill in.
-      ${v.hasCredits ? `Credits and cost: Microsoft's credit reports split Copilot credits by service and person, not by agent, so they're shown for agents that are themselves a billed service (Copilot Cowork), from the figures the Copilot adoption page last saved. Agents built in Copilot Studio and Microsoft's included agents don't use these credits; Copilot Studio usage is billed separately. Cost is credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price (an estimate). ` : ''}Each admin visit also updates the AI incentive standings on the home page. Everything stays in Cassin's Microsoft 365. This page counts use only; it never reads what anyone asks an agent.</p>`;
+    return `<p class="ah-note">Source: Microsoft Purview's audit log of Copilot use, through Microsoft Graph${v.through ? `, counted up to ${longDate(v.through)}` : ''}. Microsoft's log runs a day or two behind, and new days are added when an account that can search it (such as AI Admin) opens this page. An agent or plugin run counts once it answers, and an app run when the app opens: Microsoft doesn't record whether a task was finished. App opens come from a Microsoft preview record and could change.
+      Time saved is an estimate: the minutes per run and "built by" come from the admin-only <a href="${esc(this._links.savingsUrl)}">Tool Time Savings list</a>, where you can change them (a change applies to every run counted). Tools seen for the first time are added to that list for you to fill in.
+      ${v.hasCredits ? `Credits and cost: Microsoft's credit reports split Copilot credits by service and person, not by tool, so they're shown for tools that are themselves a billed service (Copilot Cowork), from the figures the Copilot adoption page last saved. Agents built in Copilot Studio and Microsoft's included agents don't use these credits; Copilot Studio usage is billed separately. Cost is credits × $${CREDIT_PRICE.toFixed(2)}, the pay-as-you-go price (an estimate). ` : ''}Each admin visit also updates the AI incentive standings on the home page. Everything stays in Cassin's Microsoft 365. This page counts use only; it never reads what anyone asks a tool.</p>`;
   }
 }

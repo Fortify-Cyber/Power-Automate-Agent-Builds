@@ -1,4 +1,4 @@
-// Agent usage for the admin "Agent usage" page: which Copilot agents people at Cassin use, how
+// Tool usage for the admin "Tool usage" page: which Copilot tools (agents, plugins and apps) people at Cassin use, how
 // often, who built them, and the time they save. Pure functions, no Graph or SharePoint calls.
 //
 // Source: Microsoft Purview's audit log (CopilotInteraction records, read through Microsoft
@@ -15,7 +15,15 @@
 // those count too, named "Copilot Studio app (…id)" until an admin names them in the Agent
 // Time Savings list.
 //
-// Agents are counted by name, not by Microsoft's agent id: the same agent can show up under
+// Apps built in Microsoft Frontier (Copilot's App Builder, "Copilot managed runtime" apps)
+// are logged differently: each time someone opens one, Purview logs a
+// LaunchedCopilotManagedRuntimeApp record (Microsoft writes two or three within a second for
+// one open). One open is one run: launches of the same app by the same person within a minute
+// count once. The Copilot calls an app makes while open are logged without its name and aren't
+// counted, so a run is the open, whatever the person did in the app. This record type comes
+// from a Microsoft preview and may change.
+//
+// Tools are counted by name, not by Microsoft's agent id: the same agent can show up under
 // several ids (Microsoft logs some conversations once per id, and an agent republished or
 // used from another app gets another id). A conversation logged twice counts once: same
 // person, same agent name, and the same conversation id or the same second.
@@ -23,7 +31,11 @@
 export type Row = Record<string, unknown>;
 
 /** What one audit record says, for counting. */
-export interface IAgentHit { day: string; key: string; id: string; name: string; upn: string; thread: string; when: string }
+export interface IAgentHit {
+  day: string; key: string; id: string; name: string; upn: string; thread: string; when: string;
+  /** An app open (Frontier): repeats within a minute are the same open. */
+  app?: boolean;
+}
 
 /** Agent names compared loosely: case, spaces and punctuation don't matter. */
 export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -32,7 +44,7 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 4;
+  cv: 5;
   /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
    *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
   users: string[];
@@ -44,12 +56,12 @@ export interface IAgentStore {
   /** The first day counted. */
   since: string | null;
   /** A search Microsoft is still running: picked up on a later visit. */
-  pending: { queryId: string; start: string; end: string; createdAt: string } | null;
+  pending: { queryId: string; appQueryId?: string | null; start: string; end: string; createdAt: string } | null;
   agents: Record<string, { id: string; name: string }>;
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 4, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 5, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
 
 
 const DAY = 864e5;
@@ -69,12 +81,67 @@ function find(o: unknown, name: string, depth = 0): unknown {
 }
 const s = (v: unknown, max = 200): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
+/** The operation Purview logs when someone opens an app built in Microsoft Frontier. */
+export const APP_LAUNCH = 'LaunchedCopilotManagedRuntimeApp';
+const APP = 'copilotmanagedruntime.analytics.';
+/** Launches of one app by one person this close together are one open. */
+const APP_GAP_MS = 60e3;
+
+/** An app launch record's properties (Microsoft sends them as a Name/Value list, a JSON
+ *  string, or both), names in lower case. */
+function launchProps(data: Row): Record<string, string> {
+  const out: Record<string, string> = {};
+  const list = find(data, 'PropertyCollection');
+  if (Array.isArray(list)) {
+    list.forEach(p => {
+      const n = p && (p as Row).Name, v = p && (p as Row).Value;
+      if (typeof n === 'string' && (typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number')) out[n.toLowerCase()] = s(String(v));
+    });
+  }
+  const json = find(data, 'JsonPropertiesCollection');
+  if (typeof json === 'string') {
+    try {
+      const o = JSON.parse(json) as Row;
+      Object.keys(o).forEach(k => {
+        const v = o[k];
+        if (!(k.toLowerCase() in out) && (typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number')) out[k.toLowerCase()] = s(String(v));
+      });
+    } catch { /* not JSON: use the list */ }
+  }
+  return out;
+}
+
+/** One app launch record → who opened which app and when; null for any other record. */
+export function parseAppLaunch(rec: Row): IAgentHit | null {
+  const data = (rec.auditData ?? rec.AuditData ?? rec) as Row;
+  const op = s(rec.operation) || s(find(data, 'Operation'));
+  if (op.toLowerCase() !== APP_LAUNCH.toLowerCase()) return null;
+  const p = launchProps(data);
+  if (/^false$/i.test(p[`${APP}operation.is_successful`] || '') || /^fail/i.test(s(find(data, 'ResultStatus')))) return null;
+  const id = p[`${APP}resource.app.id`] || '';
+  const name = p[`${APP}resource.app.display_name`] || '';
+  if (!id && !name) return null;
+  const when = s(rec.createdDateTime) || s(find(data, 'CreationTime'));
+  const day = when.slice(0, 10);
+  if (!isDate(day)) return null;
+  const upn = (s(rec.userPrincipalName) || p['enduser.principal_name'] || s(find(data, 'UserId'))).toLowerCase();
+  if (!upn) return null;
+  const key = name && normName(name) ? `name:${normName(name)}` : `app:${id.toLowerCase()}`;
+  return { day, key, id, name: name || `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})`, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true };
+}
+
 /**
- * One CopilotInteraction record → who used which agent and when; null for Copilot use that
- * isn't an agent, or a record where the agent hasn't answered.
+ * One audit record → who used which tool and when: an agent or plugin in a CopilotInteraction
+ * record, or an app launch. Null for Copilot use that isn't a tool, or a record where the agent
+ * hasn't answered.
  */
 export function parseAuditRecord(rec: Row): IAgentHit | null {
+  const launch = parseAppLaunch(rec);
+  if (launch) return launch;
   const data = (rec.auditData ?? rec.AuditData ?? rec) as Row;
+  const op = s(rec.operation || find(data, 'Operation')).toLowerCase();
+  // A failed app launch isn't a run; the tool calls an open app makes are counted by its open.
+  if (op === APP_LAUNCH.toLowerCase() || op === 'executetoolbygateway') return null;
   let id = s(find(data, 'AgentId'));
   const name = s(find(data, 'AgentName'));
   // A placeholder id (all ones) says nothing about which agent it was.
@@ -147,8 +214,17 @@ export function mergeHits(store: IAgentStore, start: string, end: string, hits: 
   for (let d = start; d <= end; d = addDays(d, 1)) delete days[d];
   const seen = new Set<string>();
   const agents = { ...store.agents };
-  hits.forEach(h => {
+  const opened = new Map<string, number>();
+  const time = (w: string): number => Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(w) ? w : `${w}Z`);
+  // Oldest first, so app launches collapse in order and the latest name Microsoft reports wins.
+  hits.slice().sort((x, y) => (x.when < y.when ? -1 : x.when > y.when ? 1 : 0)).forEach(h => {
     if (h.day < start || h.day > end) return;
+    if (h.app) {
+      // Two or three launch records for one open, a second or so apart: count the first.
+      const k = `${h.key}|${h.upn}`, t = time(h.when), last = opened.get(k);
+      if (isFinite(t) && last !== undefined && t - last < APP_GAP_MS) return;
+      if (isFinite(t)) opened.set(k, t);
+    }
     const byThread = `${h.day}|${h.key}|${h.upn}|t|${h.thread}`, byTime = `${h.key}|${h.upn}|w|${h.when}`;
     const dup = seen.has(byThread) || (h.when.length >= 19 && seen.has(byTime));
     seen.add(byThread); if (h.when.length >= 19) seen.add(byTime);
@@ -169,9 +245,10 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 4) {
-    // Counted an older way (by agent id, so repeats; without Copilot Studio apps; or without
-    // daily Copilot use for the incentive program): start again from the same first day.
+  if ((x as { cv?: unknown }).cv !== 5) {
+    // Counted an older way (by agent id, so repeats; without Copilot Studio apps; without
+    // daily Copilot use for the incentive program; or without app opens): start again from
+    // the same first day.
     out.recountFrom = isDate(x.since) ? x.since : null;
     return out;
   }
@@ -185,7 +262,8 @@ export function cleanStore(raw: unknown): IAgentStore {
   out.since = isDate(x.since) ? x.since : null;
   const p = x.pending;
   if (p && typeof p.queryId === 'string' && /^[\w-]{1,80}$/.test(p.queryId) && isDate(p.start) && isDate(p.end)) {
-    out.pending = { queryId: p.queryId, start: p.start, end: p.end, createdAt: s(p.createdAt, 40) };
+    const appQueryId = typeof p.appQueryId === 'string' && /^[\w-]{1,80}$/.test(p.appQueryId) ? p.appQueryId : null;
+    out.pending = { queryId: p.queryId, appQueryId, start: p.start, end: p.end, createdAt: s(p.createdAt, 40) };
   }
   const keyOk = (k: string): boolean => k.length > 0 && k.length <= 200;
   Object.keys(x.agents || {}).forEach(k => {
@@ -212,7 +290,7 @@ export function cleanStore(raw: unknown): IAgentStore {
 
 // ---- what the page shows ---------------------------------------------------
 
-/** A row of the Agent Time Savings list: who built an agent and the minutes one run saves. */
+/** A row of the Tool Time Savings list (Lists/AgentTimeSavings): who built a tool and the minutes one run saves. */
 export interface ITimeSaving { itemId?: number; name: string; agentId: string; builtBy: string; minutes: number | null }
 
 export interface IAgentRow {

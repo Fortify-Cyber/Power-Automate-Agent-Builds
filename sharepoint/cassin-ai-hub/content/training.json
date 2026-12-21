@@ -9,18 +9,28 @@
   },
   {
     "File": "Copilot-Chat-or-an-Agent.docx",
-    "Title": "Copilot Chat or an agent?",
-    "Session": "Agent guides",
+    "Title": "Copilot Chat or a tool?",
+    "Session": "AI tool guides",
     "MaterialType": "Handout",
     "Presenter": "AI Working Group",
-    "Description": "When to use Copilot Chat and when an agent is worth it, how to get more from each, and a worked example: finding your prior comments on deals with the same opposing counsel."
+    "Description": "When to use Copilot Chat and when an AI tool (an agent, plugin or app) is worth it, how to get more from each, and a worked example: finding your prior comments on deals with the same opposing counsel.",
+    "Was": {
+      "Title": "Copilot Chat or an agent?",
+      "Session": "Agent guides",
+      "Description": "When to use Copilot Chat and when an agent is worth it, how to get more from each, and a worked example: finding your prior comments on deals with the same opposing counsel."
+    }
   },
   {
     "File": "Build-and-Share-Your-Own-Agent.docx",
-    "Title": "Build and share your own Copilot agent",
-    "Session": "Agent guides",
+    "Title": "Build and share your own AI tool",
+    "Session": "AI tool guides",
     "MaterialType": "Handout",
     "Presenter": "AI Working Group",
-    "Description": "Step by step: pick the job, build and test it in Agent Builder, share it, submit it to the AI Hub and get colleagues using it. Includes an instructions template, which knowledge sources to use and the incentive program."
+    "Description": "Step by step: pick the job, build and test an agent in Agent Builder (or an app in App Builder), share it, submit it to the AI Hub and get colleagues using it. Includes an instructions template, which knowledge sources to use and the incentive program.",
+    "Was": {
+      "Title": "Build and share your own Copilot agent",
+      "Session": "Agent guides",
+      "Description": "Step by step: pick the job, build and test it in Agent Builder, share it, submit it to the AI Hub and get colleagues using it. Includes an instructions template, which knowledge sources to use and the incentive program."
+    }
   }
 ]

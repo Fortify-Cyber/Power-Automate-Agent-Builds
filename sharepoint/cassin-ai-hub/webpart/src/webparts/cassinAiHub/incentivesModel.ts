@@ -1,5 +1,5 @@
 // The AI incentive program (effective January 1, 2027, as the managing partner announced it):
-// who has earned what, and where everyone stands this month. Pure functions over the Agent usage counts (agentsModel) and the hub's
+// who has earned what, and where everyone stands this month. Pure functions over the Tool usage counts (agentsModel) and the hub's
 // lists, so the rules can be checked on their own.
 //
 //  - Power user: $10 for each calendar month in which someone used Copilot at least once on
@@ -205,7 +205,7 @@ export function buildStandings(input: IIncentiveInput): IStandings {
       if (!best) continue;
       scores.filter(x => x.runs === best).forEach(x => {
         agents[x.i].top.push(q);
-        person(x.a.builderUpn, x.a.builderName).awards.push({ kind: 'top', amount: AWARD.top, label: `Top agent of ${quarterLabel(q)}: ${x.a.title} (${best} runs)`, date: to, quarter: q });
+        person(x.a.builderUpn, x.a.builderName).awards.push({ kind: 'top', amount: AWARD.top, label: `Top tool of ${quarterLabel(q)}: ${x.a.title} (${best} runs)`, date: to, quarter: q });
       });
     }
   }

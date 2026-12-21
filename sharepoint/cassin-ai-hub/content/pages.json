@@ -25,7 +25,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h2>Welcome to the Cassin AI Hub</h2><p>Everything you need to get more out of Microsoft 365 Copilot at Cassin &amp; Cassin: ready-to-use prompts for deals, email and documents, every Friday tip, short how-to videos, and the agents built for the firm.</p><p><a href=\"{{siteUrl}}/SitePages/Get-Started.aspx\"><strong>New to Copilot? Start here →</strong></a></p>"
+              "Html": "<h2>Welcome to the Cassin AI Hub</h2><p>Everything you need to get more out of Microsoft 365 Copilot at Cassin &amp; Cassin: ready-to-use prompts for deals, email and documents, every Friday tip, short how-to videos, and the AI tools built for the firm.</p><p><a href=\"{{siteUrl}}/SitePages/Get-Started.aspx\"><strong>New to Copilot? Start here →</strong></a></p>"
             }
           ]
         ]
@@ -88,7 +88,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h3>Agents &amp; Tools</h3><p>Daily Digest, the Email Filing Assistant and what we're building next, with how to start each one.</p><p><a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">See agents →</a></p>"
+              "Html": "<h3>AI Tools</h3><p>Daily Digest, the Email Filing Assistant and what we're building next, with how to start each one.</p><p><a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">See tools →</a></p>"
             }
           ],
           [
@@ -100,7 +100,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h3>Share Feedback</h3><p>An idea for a prompt, a tip or an agent? Something not working? Tell us. We read every one.</p><p><a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">Give feedback →</a></p>"
+              "Html": "<h3>Share Feedback</h3><p>An idea for a prompt, a tip or a tool? Something not working? Tell us. We read every one.</p><p><a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">Give feedback →</a></p>"
             }
           ]
         ]
@@ -154,7 +154,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h2>Your first five minutes</h2><ol><li><strong>Open Copilot Chat.</strong> Go to <a href=\"https://m365.cloud.microsoft/chat\">m365.cloud.microsoft/chat</a>, or select Copilot in Teams or Outlook.</li><li><strong>Try one prompt.</strong> Pick anything from the <a href=\"{{siteUrl}}/SitePages/Prompt-Library.aspx\">Prompt Library</a>, fill in the [brackets] and send it.</li><li><strong>Summarize a long email thread.</strong> In Outlook, open a long conversation and select Summary by Copilot.</li><li><strong>Turn on your Daily Digest.</strong> See <a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">Agents &amp; Tools</a>.</li><li><strong>Watch a two-minute video.</strong> Start with <a href=\"{{siteUrl}}/SitePages/Demo-Videos.aspx\">Demo Videos</a>.</li></ol><h2>Where Copilot lives</h2><table><tbody><tr><td><strong>App</strong></td><td><strong>Try this first</strong></td></tr><tr><td>Copilot Chat</td><td>Attach a document and ask for a summary with deadlines and dollar amounts.</td></tr><tr><td>Outlook</td><td>Summarize a thread, draft a reply, or get coaching on a sensitive email.</td></tr><tr><td>Word</td><td>Check defined terms and cross-references, or explain a provision in plain English.</td></tr><tr><td>Excel</td><td>Ask questions of a rent roll or deal list (format it as a table first).</td></tr><tr><td>Teams</td><td>Get a recap of a transcribed meeting with action items and owners.</td></tr></tbody></table>"
+              "Html": "<h2>Your first five minutes</h2><ol><li><strong>Open Copilot Chat.</strong> Go to <a href=\"https://m365.cloud.microsoft/chat\">m365.cloud.microsoft/chat</a>, or select Copilot in Teams or Outlook.</li><li><strong>Try one prompt.</strong> Pick anything from the <a href=\"{{siteUrl}}/SitePages/Prompt-Library.aspx\">Prompt Library</a>, fill in the [brackets] and send it.</li><li><strong>Summarize a long email thread.</strong> In Outlook, open a long conversation and select Summary by Copilot.</li><li><strong>Turn on your Daily Digest.</strong> See <a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">AI Tools</a>.</li><li><strong>Watch a two-minute video.</strong> Start with <a href=\"{{siteUrl}}/SitePages/Demo-Videos.aspx\">Demo Videos</a>.</li></ol><h2>Where Copilot lives</h2><table><tbody><tr><td><strong>App</strong></td><td><strong>Try this first</strong></td></tr><tr><td>Copilot Chat</td><td>Attach a document and ask for a summary with deadlines and dollar amounts.</td></tr><tr><td>Outlook</td><td>Summarize a thread, draft a reply, or get coaching on a sensitive email.</td></tr><tr><td>Word</td><td>Check defined terms and cross-references, or explain a provision in plain English.</td></tr><tr><td>Excel</td><td>Ask questions of a rent roll or deal list (format it as a table first).</td></tr><tr><td>Teams</td><td>Get a recap of a transcribed meeting with action items and owners.</td></tr></tbody></table>"
             }
           ],
           [
@@ -302,7 +302,7 @@
   },
   {
     "Name": "Agents-and-Tools",
-    "Title": "Agents & Tools",
+    "Title": "AI Tools",
     "Layout": "Article",
     "Sections": [
       {
@@ -312,7 +312,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<p>Agents are Copilot helpers built for one job at Cassin. Each one works with your own sign-in and only sees what you can already see. The AI Working Group picks what we build next, so if there's a workflow you'd like help with, <a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">suggest it</a>.</p>"
+              "Html": "<p>AI tools are the Copilot agents, plugins and apps built for one job at Cassin. In Copilot, agents and plugins are under <strong>Plugins</strong> in the left pane (it used to say Agents); an app opens from its link. Agents and plugins work with your own sign-in and only see what you can already see. The AI Working Group picks what we build next, so if there's a workflow you'd like help with, <a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">suggest it</a>.</p>"
             }
           ]
         ]
@@ -324,13 +324,13 @@
           [
             {
               "Type": "Text",
-              "Html": "<h3>Copilot Chat or an agent?</h3><p>Use <strong>Copilot Chat</strong> for one-off questions and drafts where you bring the context. Use an <strong>agent</strong> when you do the same task again and again with the same instructions and sources. If you've typed the same long prompt three times, it's time for an agent.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Copilot-Chat-or-an-Agent.docx?web=1\">Read the guide</a></p>"
+              "Html": "<h3>Copilot Chat or a tool?</h3><p>Use <strong>Copilot Chat</strong> for one-off questions and drafts where you bring the context. Use a <strong>tool</strong> when you do the same task again and again with the same instructions and sources. If you've typed the same long prompt three times, it's time for a tool.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Copilot-Chat-or-an-Agent.docx?web=1\">Read the guide</a></p>"
             }
           ],
           [
             {
               "Type": "Text",
-              "Html": "<h3>Build and share your own</h3><p>Anyone at Cassin can build an agent in Copilot, with no code. Share it with colleagues, then submit it on the <a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">Feedback page</a> to have it listed here. Listed agents count toward the AI incentive program.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Build-and-Share-Your-Own-Agent.docx?web=1\">Step-by-step guide</a></p>"
+              "Html": "<h3>Build and share your own</h3><p>Anyone at Cassin can build an AI tool in Copilot, with no code: an agent in Agent Builder, or an app in App Builder. Share it with colleagues, then submit it on the <a href=\"{{siteUrl}}/SitePages/Feedback.aspx\">Feedback page</a> to have it listed here. Listed tools count toward the AI incentive program.</p><p><a href=\"{{siteUrl}}/TrainingMaterials/Build-and-Share-Your-Own-Agent.docx?web=1\">Step-by-step guide</a></p>"
             }
           ]
         ]
@@ -343,7 +343,7 @@
             {
               "Type": "Hub",
               "Section": "agents",
-              "List": "AI Agents",
+              "List": "AI Tools",
               "View": "All agents"
             }
           ]
@@ -470,7 +470,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h2>Tell us what you think</h2><p>Ideas for prompts, tips or agents, something that isn't working, or a win worth sharing: it all helps decide what we build next. Only you and the site owners can see what you submit.</p>"
+              "Html": "<h2>Tell us what you think</h2><p>Ideas for prompts, tips or tools, something that isn't working, or a win worth sharing: it all helps decide what we build next. Only you and the site owners can see what you submit.</p>"
             },
             {
               "Type": "Button",
@@ -481,7 +481,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<h3>What happens next</h3><ul><li>The AI Working Group reviews new feedback each week.</li><li>You'll see the status change here: New, Reviewing, Planned, Done.</li><li>Good ideas become Friday tips, library prompts or agents.</li></ul>"
+              "Html": "<h3>What happens next</h3><ul><li>The AI Working Group reviews new feedback each week.</li><li>You'll see the status change here: New, Reviewing, Planned, Done.</li><li>Good ideas become Friday tips, library prompts or tools.</li></ul>"
             }
           ]
         ]
@@ -528,7 +528,7 @@
   },
   {
     "Name": "Agent-Usage",
-    "Title": "Agent usage",
+    "Title": "Tool usage",
     "Layout": "Article",
     "Sections": [
       {
@@ -559,7 +559,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<p>Every agent, skill, flow and prompt Fortify is building for Cassin: what stage it's at, when we expect it, how confident we are, and what's next. Updated as work moves, and at least every Friday. The Friday update email and the monthly working group review come from this page.</p><p><strong>How to read it.</strong> Stages run Scoping → Building → Pilot (2–3 users) → Firm rollout → Live. An item only moves forward once its exit test is met. <em>Next up</em> lists the fixes and features coming for each item, and <em>Champion</em> is the person at Cassin who pilots it (TBD means still open).</p><p>Only the AI Working Group can see this page. The firm sees what's ready to use on <a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">Agents &amp; Tools</a>; when an item reaches Firm rollout, publish it there (or to the Prompt Library or a tip) and paste the link into its <em>Published on hub</em> column.</p>"
+              "Html": "<p>Every agent, skill, flow and prompt Fortify is building for Cassin: what stage it's at, when we expect it, how confident we are, and what's next. Updated as work moves, and at least every Friday. The Friday update email and the monthly working group review come from this page.</p><p><strong>How to read it.</strong> Stages run Scoping → Building → Pilot (2–3 users) → Firm rollout → Live. An item only moves forward once its exit test is met. <em>Next up</em> lists the fixes and features coming for each item, and <em>Champion</em> is the person at Cassin who pilots it (TBD means still open).</p><p>Only the AI Working Group can see this page. The firm sees what's ready to use on <a href=\"{{siteUrl}}/SitePages/Agents-and-Tools.aspx\">AI Tools</a>; when an item reaches Firm rollout, publish it there (or to the Prompt Library or a tip) and paste the link into its <em>Published on hub</em> column.</p>"
             }
           ]
         ]

@@ -6,14 +6,14 @@ import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
-  addDays, buildAgents, cleanStore, emptyStore, firmDay, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
+  addDays, APP_LAUNCH, buildAgents, cleanStore, emptyStore, firmDay, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
   type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
 
 /** Two-digit month or day (the web part's ES2015 target has no padStart). */
 const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 
-// Everything the Agent usage page reads, all inside Cassin's Microsoft 365:
+// Everything the Tool usage page reads, all inside Cassin's Microsoft 365:
 //  - Microsoft Purview's audit log, searched through Microsoft Graph as the signed-in admin
 //    (AuditLogsQuery.Read.All, approved in SharePoint admin center → Advanced → API access;
 //    the account also needs audit search rights in Purview, such as Audit Reader). A search
@@ -21,7 +21,7 @@ const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 //    Only counts are kept (agent, person, day): nothing anyone asked an agent is read or saved.
 //  - The admin-only Copilot Adoption History list: an "agents" item whose agents.json
 //    attachment holds the counts, so everyone who can open the page sees them.
-//  - The admin-only Agent Time Savings list: who built each agent and the minutes one run
+//  - The admin-only Tool Time Savings list (Lists/AgentTimeSavings): who built each tool and the minutes one run
 //    saves (estimates admins can edit). Agents seen for the first time are added to it.
 //  - Names from Entra ID (User.Read.All), to show people's names rather than addresses.
 
@@ -100,15 +100,24 @@ export class AgentsData {
       const start = s.through ? addDays(s.through, 1) : (s.recountFrom && s.recountFrom <= lastFull ? s.recountFrom : addDays(lastFull, -(FIRST_DAYS - 1)));
       if (start > lastFull) return null;
       const end = addDays(start, MAX_WINDOW - 1) < lastFull ? addDays(start, MAX_WINDOW - 1) : lastFull;
-      const queryId = await this._startSearch(start, end);
-      s = { ...s, pending: { queryId, start, end, createdAt: new Date().toISOString() } };
+      // Two searches, because Microsoft's filters narrow each other: Copilot interactions
+      // (agents and plugins), and app opens (apps built in Microsoft Frontier).
+      const [queryId, appQueryId] = await Promise.all([this._startSearch(start, end), this._startAppSearch(start, end)]);
+      s = { ...s, pending: { queryId, appQueryId, start, end, createdAt: new Date().toISOString() } };
       itemId = await this._writeStore(s, itemId);
     }
     const p = s.pending as NonNullable<IAgentStore['pending']>;
+    let appQueryId = p.appQueryId || null;
     const started = Date.now();
     for (;;) {
       const status = await this._status(p.queryId);
-      if (status === 'succeeded') break;
+      let appStatus = appQueryId ? await this._status(appQueryId) : 'succeeded';
+      if (appStatus === 'failed' || appStatus === 'cancelled' || appStatus === 'gone') {
+        // App opens are a Microsoft preview: count agents and plugins without them this time.
+        console.warn(`Cassin AI Hub tools: the app-open search ended as "${appStatus}"; counting without app opens for ${p.start} to ${p.end}`);
+        appQueryId = null; appStatus = 'succeeded';
+      }
+      if (status === 'succeeded' && appStatus === 'succeeded') break;
       if (status === 'failed' || status === 'cancelled' || status === 'gone' ||
           (Date.now() - Date.parse(p.createdAt) > 24 * 3600e3)) {
         // Start again on the next visit.
@@ -119,11 +128,16 @@ export class AgentsData {
       await sleep(POLL_MS);
     }
     const { hits, acts } = await this._records(p.queryId);
+    if (appQueryId) {
+      const apps = await this._records(appQueryId);
+      apps.hits.forEach(h => hits.push(h));
+      apps.acts.forEach(a => acts.push(a));
+    }
     const merged = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
     await this._writeStore(merged, itemId);
     this._saveStandings(merged, names);
     if (!noSavings) await this._addNewAgents(merged, savings).catch(err => console.warn('Cassin AI Hub agents: could not add new agents to the time savings list', err));
-    console.info(`Cassin AI Hub agents: counted ${hits.length} agent records for ${p.start} to ${p.end}`);
+    console.info(`Cassin AI Hub tools: counted ${hits.length} tool records for ${p.start} to ${p.end}`);
     return merged;
   }
 
@@ -153,6 +167,23 @@ export class AgentsData {
       if (!res?.id) throw new Error('Microsoft returned no search id');
       return res.id;
     } catch (err) { throw this._explain(err); }
+  }
+
+  /** The app-open search; null when Microsoft won't run it (the record type is a preview). */
+  private async _startAppSearch(start: string, end: string): Promise<string | null> {
+    try {
+      const client = await this._client();
+      const res = await withTimeout(client.api('/security/auditLog/queries').post({
+        displayName: `Cassin AI Hub app opens ${start} to ${end}`,
+        filterStartDateTime: `${start}T00:00:00Z`,
+        filterEndDateTime: `${addDays(end, 1)}T00:00:00Z`,
+        operationFilters: [APP_LAUNCH]
+      }) as Promise<{ id?: string }>, CALL_MS, 'Microsoft Graph');
+      return res?.id || null;
+    } catch (err) {
+      console.warn('Cassin AI Hub tools: could not start the app-open search; counting agents and plugins only', err);
+      return null;
+    }
   }
 
   private async _status(id: string): Promise<string> {
@@ -257,21 +288,21 @@ export class AgentsData {
     let id = itemId;
     if (!id) {
       const res = await this._http.post(`${api}/items`, Http.configurations.v1, { headers, body: JSON.stringify({ Title: ITEM }) });
-      if (!res.ok) throw new AdoptionError(`Couldn't save the agent counts (${res.status})`, 'other');
+      if (!res.ok) throw new AdoptionError(`Couldn't save the tool counts (${res.status})`, 'other');
       id = ((await res.json()) as { Id: number }).Id;
     }
     const json = JSON.stringify(store);
     const file = `${api}/items(${id})/AttachmentFiles`;
     let res = await this._http.post(`${file}('${FILE}')/$value`, Http.configurations.v1, { headers: { 'X-HTTP-Method': 'PUT' }, body: json });
     if (!res.ok) res = await this._http.post(`${file}/add(FileName='${FILE}')`, Http.configurations.v1, { body: json });
-    if (!res.ok) throw new AdoptionError(`Couldn't save the agent counts (${res.status})`, 'other');
+    if (!res.ok) throw new AdoptionError(`Couldn't save the tool counts (${res.status})`, 'other');
     return id;
   }
 
   private async _savings(): Promise<ITimeSaving[]> {
     const res = await this._http.get(`${this._listApi(SAVINGS_LIST)}/items?$select=Id,Title,AgentId,BuiltBy,MinutesPerRun&$top=500`, Http.configurations.v1,
       { headers: { Accept: 'application/json;odata=nometadata' } });
-    if (!res.ok) throw new Error(`Agent Time Savings list: ${res.status}`);
+    if (!res.ok) throw new Error(`Tool Time Savings list: ${res.status}`);
     const body = await res.json() as { value: Array<{ Id: number; Title: string | null; AgentId: string | null; BuiltBy: string | null; MinutesPerRun: number | null }> };
     return body.value.filter(v => v.Title).map(v => ({
       itemId: v.Id, name: String(v.Title), agentId: String(v.AgentId || ''), builtBy: String(v.BuiltBy || ''),
@@ -282,7 +313,7 @@ export class AgentsData {
   // ---- the AI incentive program -------------------------------------------------
 
   /** Works out the incentive standings and saves them for the home page. Never throws: the
-   *  Agent usage page doesn't depend on it. */
+   *  Tool usage page doesn't depend on it. */
   private _saveStandings(store: IAgentStore, names: Map<string, string>): void {
     if (!store.through) return;
     Promise.all([
@@ -302,7 +333,7 @@ export class AgentsData {
     const select = 'Title,MicrosoftName,ListedOn,Builder/EMail,Builder/Title,Builder/Name';
     const res = await this._http.get(`${this._listApi('Lists/AIAgents')}/items?$select=${select}&$expand=Builder&$top=500`, Http.configurations.v1,
       { headers: { Accept: 'application/json;odata=nometadata' } });
-    if (!res.ok) throw new Error(`AI Agents list: ${res.status} (run the deploy script to add the incentive columns)`);
+    if (!res.ok) throw new Error(`AI Tools list: ${res.status} (run the deploy script to add the incentive columns)`);
     type Row = { Title?: string; MicrosoftName?: string | null; ListedOn?: string | null; Builder?: { EMail?: string; Title?: string; Name?: string } | null };
     const body = await res.json() as { value: Row[] };
     return body.value.map(r => {

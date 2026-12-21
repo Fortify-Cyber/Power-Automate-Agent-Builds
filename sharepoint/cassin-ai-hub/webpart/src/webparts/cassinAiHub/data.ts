@@ -119,7 +119,7 @@ export class HubData {
       'Id,Title,FileLeafRef,FileRef,Session,MaterialType,SessionDate,Presenter,MaterialDescription', 'FSObjType eq 0', 'SessionDate desc,FileLeafRef');
   }
 
-  /** The home page's incentive section: the award standings (saved by Agent usage) and the
+  /** The home page's incentive section: the award standings (saved by Tool usage) and the
    *  Copilot leaderboard (saved by Copilot adoption); either is null before its first save.
    *  Throws ListNotFoundError before the deploy script adds the list. */
   public async incentives(): Promise<{ standings: IStandings | null; usage: IUsageBoard | null }> {

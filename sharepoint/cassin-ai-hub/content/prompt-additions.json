@@ -191,9 +191,12 @@
       "Copilot Chat"
     ],
     "Prompt": "I'm building a Microsoft 365 Copilot agent for attorneys and staff at a commercial real estate lending law firm. Interview me one question at a time to find out: the agent's one job, who will use it, what they will give it, which sources it should use, what the output should look like, and what it must never do. When you have my answers, write: a name that says what the agent does, a one-sentence description, instructions under 8,000 characters in five sections (Role, Steps, Sources, Output, Limits), and three starter prompts. In Limits, include that the agent must not invent dates, amounts or citations and should flag issues for attorney review rather than give legal conclusions.",
-    "HowToUse": "Paste into Copilot Chat and answer its questions. Copy what it writes into Agent Builder's Configure tab, then test the agent with real examples. The Build and share your own Copilot agent guide on Training & Videos has the full steps.",
+    "HowToUse": "Paste into Copilot Chat and answer its questions. Copy what it writes into Agent Builder's Configure tab, then test the agent with real examples. The Build and share your own AI tool guide on Training & Videos has the full steps.",
     "WatchOuts": "The first draft of instructions is rarely the last: test, adjust and test again before you share. Don't put client names or deal details in the instructions.",
     "Featured": false,
-    "Contributor": "AI Working Group"
+    "Contributor": "AI Working Group",
+    "Was": {
+      "HowToUse": "Paste into Copilot Chat and answer its questions. Copy what it writes into Agent Builder's Configure tab, then test the agent with real examples. The Build and share your own Copilot agent guide on Training & Videos has the full steps."
+    }
   }
 ]

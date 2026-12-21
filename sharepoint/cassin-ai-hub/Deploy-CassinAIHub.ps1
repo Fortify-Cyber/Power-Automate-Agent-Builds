@@ -115,7 +115,7 @@ if ($existing) {
     Write-Host "Site already exists, reusing it."
 } else {
     New-PnPSite -Type CommunicationSite -Title $SiteTitle -Url $siteUrl -SiteDesign Topic -Lcid 1033 `
-        -Description "Prompts, Friday tips, demo videos, agents and news for Microsoft 365 Copilot at Cassin & Cassin." -Wait | Out-Null
+        -Description "Prompts, Friday tips, demo videos, AI tools and news for Microsoft 365 Copilot at Cassin & Cassin." -Wait | Out-Null
     Write-Host "Created."
 }
 
@@ -174,6 +174,22 @@ function Update-Revised([string] $List, $Item, $Entry, [hashtable] $Fields, [swi
     Set-PnPListItem -List $List -Identity $Item.Id -Values $values | Out-Null
     if ($Approve) { try { Set-PnPListItem -List $List -Identity $Item.Id -Values @{ "_ModerationStatus" = 0 } | Out-Null } catch { } }
     Write-Host "  updated '$($Entry.Title)'"
+}
+# A content entry's list item: by its title, or by an earlier title in Was.Title (an entry
+# renamed in the file, such as the agent FAQs that now say "tool"), so it isn't added twice.
+function Find-Entry([hashtable] $Existing, $Entry) {
+    $titles = @($Entry.Title)
+    if ($Entry.Was -and $Entry.Was.Title) { $titles += @($Entry.Was.Title) }
+    foreach ($t in $titles) { $k = ([string] $t).ToLower(); if ($Existing.ContainsKey($k)) { return $Existing[$k] } }
+    $null
+}
+# A choice that was renamed (for example "Agents" to "AI tools"): items that still have the old
+# value get the new one, without changing Modified or Modified By. Set the column's choices too.
+function Move-ChoiceValue([string] $List, [string] $Field, [string] $Old, [string] $New) {
+    $q = "<View><Query><Where><Eq><FieldRef Name='$Field'/><Value Type='Text'>$([System.Security.SecurityElement]::Escape($Old))</Value></Eq></Where></Query></View>"
+    $items = @(Get-PnPListItem -List $List -Query $q)
+    foreach ($i in $items) { Set-PnPListItem -List $List -Identity $i.Id -Values @{ $Field = $New } -UpdateType SystemUpdate | Out-Null }
+    if ($items.Count) { Write-Host "  $($items.Count) item(s) moved from '$Old' to '$New'" }
 }
 function Add-ChoiceField([string] $List, [string] $Name, [string] $Display, [string[]] $Choices,
                          [string] $Default = "", [switch] $Multi, [string] $Extra = "") {
@@ -268,8 +284,9 @@ Set-PnPList -Identity $L -EnableModeration $true -WriteSecurity WriteOnlyMyItems
 $existing = @{}
 Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $_ }
 foreach ($p in (Read-Content "prompt-additions.json")) {
-    if ($existing.ContainsKey($p.Title.ToLower())) {
-        Update-Revised $L $existing[$p.Title.ToLower()] $p @{ Prompt = "PromptText"; HowToUse = "HowToUse"; WatchOuts = "WatchOuts" } -Approve
+    $item = Find-Entry $existing $p
+    if ($item) {
+        Update-Revised $L $item $p @{ Title = "Title"; Prompt = "PromptText"; HowToUse = "HowToUse"; WatchOuts = "WatchOuts" } -Approve
         continue
     }
     $item = Add-PnPListItem -List $L -Values @{
@@ -319,9 +336,12 @@ Set-Formatter $L "VideoLink" $watchBtn
 Write-Step "Demo Videos and Recordings library"
 New-HubList "Recordings" "Recordings" "" "Videos recorded at Cassin (Teams recordings, Clipchamp, screen recordings). List each one in Demo Videos." "DocumentLibrary"
 $L = "Lists/DemoVideos"
-New-HubList "Demo Videos" $L "Video" "Short how-to videos for Copilot and the firm's agents."
+New-HubList "Demo Videos" $L "Video" "Short how-to videos for Copilot and the firm's AI tools."
 Add-HubField    $L "VideoLink" "Link" "URL" "Format=`"Hyperlink`" Required=`"TRUE`""
-Add-ChoiceField $L "App" "App" ($apps + "Agents") -Extra "Required=`"TRUE`""
+Add-ChoiceField $L "App" "App" ($apps + "AI tools") -Extra "Required=`"TRUE`""
+# "Agents" became "AI tools" (agents, plugins and apps).
+try { Set-PnPField -List $L -Identity "App" -Values @{ Choices = [string[]] ($apps + "AI tools") } | Out-Null; Move-ChoiceValue $L "App" "Agents" "AI tools" }
+catch { Write-Host "  Couldn't rename the Agents video category: rename it to AI tools in the App column's settings." -ForegroundColor Yellow }
 # Not "Level": every list has a hidden built-in "_Level" field titled Level (a number), and
 # Add-PnPListItem resolved the key to it. Remove the column an earlier run created under that name.
 $oldLevel = Find-Object { Get-PnPField -List $L -Identity "Level" }
@@ -359,25 +379,31 @@ Set-HubView $L "By session" @("DocIcon", "LinkFilename", "MaterialType", "Materi
 foreach ($t in (Read-Content "training.json")) {
     $path = Join-Path $contentDir "training/$($t.File)"
     if (-not (Test-Path $path)) { Write-Host "  $($t.File): not in content/training, skipped" -ForegroundColor Yellow; continue }
-    if (Find-Object { Get-PnPFile -Url "$siteRel/$L/$($t.File)" -AsListItem }) { continue }
+    $item = Find-Object { Get-PnPFile -Url "$siteRel/$L/$($t.File)" -AsListItem }
+    # Already there: update its title, session and description if the file revised them (Was).
+    # The document itself is replaced by hand (README).
+    if ($item) { Update-Revised $L $item $t @{ Title = "Title"; Session = "Session"; Description = "MaterialDescription" }; continue }
     $values = @{ Title = $t.Title; Session = $t.Session; MaterialType = $t.MaterialType; Presenter = $t.Presenter; MaterialDescription = $t.Description }
     if ($t.SessionDate) { $values.SessionDate = $t.SessionDate }
     Add-PnPFile -Path $path -Folder $L -Values $values | Out-Null
     Write-Host "  added $($t.File)"
 }
 
-# ---- AI Agents ------------------------------------------------------------
-Write-Step "AI Agents"
+# ---- AI Tools ---------------------------------------------------------------
+# The firm's AI tools: Copilot agents, plugins and apps. Called "AI Agents" until 1.13; the web
+# address (Lists/AIAgents) and column names stay, so links and the web part keep working.
+Write-Step "AI Tools"
 $L = "Lists/AIAgents"
-New-HubList "AI Agents" $L "Agent" "Agents built for the firm, what they do and how to start."
+New-HubList "AI Tools" $L "Tool" "AI tools built for the firm (Copilot agents, plugins and apps), what they do and how to start."
+Set-PnPList -Identity $L -Title "AI Tools" | Out-Null
 $agentStatuses = @("Live", "Pilot", "Up next", "On hold", "Proposed", "Retired")
 Add-ChoiceField $L "AgentStatus" "Status" $agentStatuses -Default "Proposed"
-# On hold was added later; Agents & Tools shows only Live, Pilot and Up next.
+# On hold was added later; AI Tools shows only Live, Pilot and Up next.
 try { Set-PnPField -List $L -Identity "AgentStatus" -Values @{ Choices = [string[]] $agentStatuses } | Out-Null } catch { }
 Add-NoteField   $L "WhatItDoes" "What it does"
 Add-NoteField   $L "HowToStart" "How to start"
 Add-HubField    $L "Champion" "Champion" "Text"
-# Rough timing shown under "Coming next" on Agents & Tools, e.g. "Late November".
+# Rough timing shown under "Coming next" on AI Tools, e.g. "Late November".
 Add-HubField    $L "Expected" "Expected" "Text"
 
 if (Test-ListEmpty $L) {
@@ -386,10 +412,10 @@ if (Test-ListEmpty $L) {
             Title = $a.Title; AgentStatus = $a.AgentStatus; WhatItDoes = $a.WhatItDoes
             HowToStart = $a.HowToStart; Champion = $a.Champion; Expected = $a.Expected } | Out-Null
     }
-    Write-Host "  added agents"
+    Write-Host "  added tools"
 }
-# AI incentive program (home page): who built an agent, when it was accepted into the hub, and
-# its name as Microsoft logs it (if different). Top agent of the quarter is worked out from runs;
+# AI incentive program (home page): who built a tool, when it was accepted into the hub, and
+# its name as Microsoft logs it (if different). Top tool of the quarter is worked out from runs;
 # the "Top agent of quarter" column from the first version is no longer used or added.
 Add-HubField    $L "Builder" "Built by (Cassin)" "User" "UserSelectionMode=`"PeopleOnly`""
 Add-HubField    $L "ListedOn" "Listed on hub" "DateTime" "Format=`"DateOnly`""
@@ -402,7 +428,7 @@ Set-Formatter $L "AgentStatus" (New-Pill ([ordered]@{ "Live" = "#d7f0dd"; "Pilot
 
 # ---- AI incentive program -------------------------------------------------
 # Settings (start date, firm holidays) and the standings the home page shows. The standings
-# are worked out on the Agent usage page whenever an admin opens it, and saved here as the
+# are worked out on the Tool usage page whenever an admin opens it, and saved here as the
 # "standings" item's standings.json. Everyone reads; owners and AI Hub Admins write (section 4).
 Write-Step "AI Incentive Program"
 $L = "Lists/AIIncentiveProgram"
@@ -429,7 +455,11 @@ Write-Step "FAQ"
 $L = "Lists/AIFAQ"
 New-HubList "AI FAQ" $L "Question" "Common questions about Copilot and the AI program."
 Add-NoteField   $L "Answer" "Answer"
-Add-ChoiceField $L "Topic" "Topic" @("Getting started", "Getting better results", "Using AI responsibly", "Agents", "This site") -Default "Getting started"
+$faqTopics = @("Getting started", "Getting better results", "Using AI responsibly", "AI tools", "This site")
+Add-ChoiceField $L "Topic" "Topic" $faqTopics -Default "Getting started"
+# "Agents" became "AI tools".
+try { Set-PnPField -List $L -Identity "Topic" -Values @{ Choices = [string[]] $faqTopics } | Out-Null; Move-ChoiceValue $L "Topic" "Agents" "AI tools" }
+catch { Write-Host "  Couldn't rename the FAQ's Agents topic: rename it to AI tools in the Topic column's settings." -ForegroundColor Yellow }
 
 if (Test-ListEmpty $L) {
     foreach ($q in (Read-Content "faq.json")) {
@@ -442,7 +472,8 @@ if (Test-ListEmpty $L) {
 $existing = @{}
 Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $_ }
 foreach ($q in (Read-Content "faq-additions.json")) {
-    if ($existing.ContainsKey($q.Title.ToLower())) { Update-Revised $L $existing[$q.Title.ToLower()] $q @{ Answer = "Answer" }; continue }
+    $item = Find-Entry $existing $q
+    if ($item) { Update-Revised $L $item $q @{ Title = "Title"; Answer = "Answer" }; continue }
     Add-PnPListItem -List $L -Values @{ Title = $q.Title; Answer = $q.Answer; Topic = $q.Topic } | Out-Null
     Write-Host "  added '$($q.Title)'"
 }
@@ -453,11 +484,16 @@ Set-HubView $L "By topic" @("LinkTitle", "Answer") `
 Write-Step "Hub Feedback"
 $L = "Lists/HubFeedback"
 New-HubList "Hub Feedback" $L "Summary" "Ideas, problems and wins. People see only their own submissions; site owners see all."
-# "Submit my agent to the AI Hub" was added later: builders send agents to the AI Committee here.
-$feedbackTypes = @("Idea for a prompt or tip", "Idea for an agent or workflow", "Submit my agent to the AI Hub",
+# "Submit my tool to the AI Hub": builders send their tools to the AI Committee here. Until 1.13
+# the types said "agent"; existing feedback is moved to the new names below.
+$feedbackTypes = @("Idea for a prompt or tip", "Idea for a tool or workflow", "Submit my tool to the AI Hub",
     "Something isn't working", "A win worth sharing", "Question", "Other")
 Add-ChoiceField $L "FeedbackType" "Type" $feedbackTypes -Extra "Required=`"TRUE`""
-try { Set-PnPField -List $L -Identity "FeedbackType" -Values @{ Choices = [string[]] $feedbackTypes } | Out-Null } catch { }
+try {
+    Set-PnPField -List $L -Identity "FeedbackType" -Values @{ Choices = [string[]] $feedbackTypes } | Out-Null
+    Move-ChoiceValue $L "FeedbackType" "Idea for an agent or workflow" "Idea for a tool or workflow"
+    Move-ChoiceValue $L "FeedbackType" "Submit my agent to the AI Hub" "Submit my tool to the AI Hub"
+} catch { Write-Host "  Couldn't rename the feedback types: change 'agent' to 'tool' in the Type column's settings." -ForegroundColor Yellow }
 Add-ChoiceField $L "About" "About" @("Copilot in general", "Daily Digest", "Email Filing Assistant", "Friday Tips",
     "Prompt Library", "This site", "Other") -Default "Copilot in general"
 Add-NoteField   $L "Details" "Details" "Required=`"TRUE`""
@@ -487,14 +523,14 @@ Set-HubView $L "My feedback" @("LinkTitle", "FeedbackType", "About", "FeedbackSt
 Set-Formatter $L "FeedbackStatus" (New-Pill ([ordered]@{ "New" = "#efe7df"; "Reviewing" = "#d6e9f8"; "Planned" = "#e4dcf5"; "Done" = "#d7f0dd" }))
 
 # ---- Hub Votes -------------------------------------------------------------
-# The ▲ "Useful" votes on prompts and agents, read by the web part for the home page's Most
+# The ▲ "Useful" votes on prompts and tools, read by the web part for the home page's Most
 # useful board, the Prompt Library's Most useful sort and the contributors leaderboard. One row
-# per vote: Title is what was voted for ("prompt:12", "tip:5", "agent:3"), and SharePoint keeps
+# per vote: Title is what was voted for ("prompt:12", "tip:5", "agent:3" for an AI Tools item), and SharePoint keeps
 # who and when. Everyone reads all of it (counts need every vote); people can only change or
 # delete their own rows (taking a vote back deletes it). Visitors get Contribute in Permissions.
 Write-Step "Hub Votes"
 $L = "Lists/HubVotes"
-New-HubList "Hub Votes" $L "Voted for" "Votes on the AI Hub's prompts and agents. Added by the ▲ buttons on the hub's pages; don't edit by hand."
+New-HubList "Hub Votes" $L "Voted for" "Votes on the AI Hub's prompts and tools. Added by the ▲ buttons on the hub's pages; don't edit by hand."
 Set-PnPList -Identity $L -EnableAttachments $false -EnableVersioning $false -ReadSecurity AllUsersReadAccess -WriteSecurity WriteOnlyMyItems | Out-Null
 Set-HubView $L "All votes" @("LinkTitle", "Author", "Created") "<OrderBy><FieldRef Name=`"Created`" Ascending=`"FALSE`" /></OrderBy>" -RowLimit 100 -Default
 
@@ -545,7 +581,7 @@ Set-Formatter $L "Decision" (New-Pill ([ordered]@{ "Published" = "#d7f0dd"; "Dra
 # ---- AI Roadmap and Waiting on Cassin (AI Working Group only) ---------------
 # The working group's pipeline, moved from Notion: every agent, skill, flow and prompt in
 # progress, and what Fortify needs from Cassin. Shown on the Program status page. The firm
-# sees only what's published to Agents & Tools, the Prompt Library or the tips.
+# sees only what's published to AI Tools, the Prompt Library or the tips.
 Write-Step "AI Roadmap"
 $L = "Lists/AIRoadmap"
 New-HubList "AI Roadmap" $L "Item" "Every agent, skill, flow and prompt in the AI program: stage, timing and what's next. AI Working Group only."
@@ -626,17 +662,20 @@ Add-NoteField $L "Snapshot" "Snapshot (JSON)"
 Set-HubView $L "All months" @("LinkTitle", "RefreshDate", "Modified") `
     "<OrderBy><FieldRef Name=`"Title`" Ascending=`"FALSE`" /></OrderBy>" -RowLimit 60 -Default
 
-# ---- Agent time savings (admins only) -----------------------------------------
-# For the Agent usage page: who built each Copilot agent and the minutes one run saves.
-# Starting estimates come from content/agent-time-savings.json; admins change them in the
-# list. The page adds agents it sees for the first time, for admins to fill in.
-Write-Step "Agent Time Savings"
+# ---- Tool time savings (admins only) ------------------------------------------
+# For the Tool usage page: who built each Copilot tool (agent, plugin or app) and the minutes one
+# run saves. Starting estimates come from content/agent-time-savings.json; admins change them in
+# the list. The page adds tools it sees for the first time, for admins to fill in. Called "Agent
+# Time Savings" until 1.13; the web address stays.
+Write-Step "Tool Time Savings"
 $L = "Lists/AgentTimeSavings"
-New-HubList "Agent Time Savings" $L "Agent" "Who built each Copilot agent and the minutes one run saves, used by the Agent usage page. Estimates: change them here. Admins only."
+New-HubList "Tool Time Savings" $L "Tool" "Who built each Copilot tool (agent, plugin or app) and the minutes one run saves, used by the Tool usage page. Estimates: change them here. Admins only."
+Set-PnPList -Identity $L -Title "Tool Time Savings" | Out-Null
 Add-HubField  $L "BuiltBy" "Built by" "Text"
 Add-HubField  $L "MinutesPerRun" "Minutes saved per run" "Number" "Min=`"0`" Decimals=`"0`""
 Add-NoteField $L "SavingsNotes" "How the estimate was made"
-Add-HubField  $L "AgentId" "Agent ID (from Microsoft)" "Text"
+Add-HubField  $L "AgentId" "Microsoft ID (agent or app)" "Text"
+try { Set-PnPField -List $L -Identity "AgentId" -Values @{ Title = "Microsoft ID (agent or app)" } | Out-Null } catch { }
 Set-HubView $L "All agents" @("LinkTitle", "BuiltBy", "MinutesPerRun", "SavingsNotes", "AgentId") `
     "<OrderBy><FieldRef Name=`"Title`" /></OrderBy>" -Default
 # Added once, by name: changes made in the list are kept on later runs.
@@ -680,7 +719,7 @@ Write-Host "  AI Roadmap and Waiting on Cassin: owners and members (the AI Worki
 # AI Hub Admins: who, besides the site owners, can open the Copilot adoption page.
 $adminGroup = "AI Hub Admins"
 if (-not (Find-Object { Get-PnPGroup -Identity $adminGroup })) {
-    New-PnPGroup -Title $adminGroup -Description "Can open the Copilot adoption and Agent usage pages on the AI Hub." | Out-Null
+    New-PnPGroup -Title $adminGroup -Description "Can open the Copilot adoption and Tool usage pages on the AI Hub." | Out-Null
     Write-Host "  created the '$adminGroup' group"
 }
 # A mistyped or unknown address is reported and skipped, not a reason to stop the run.
@@ -728,7 +767,7 @@ foreach ($L in "Lists/CopilotAdoptionHistory", "Lists/AgentTimeSavings") {
         }
     }
 }
-Write-Host "  Copilot Adoption History and Agent Time Savings: owners and '$adminGroup' only"
+Write-Host "  Copilot Adoption History and Tool Time Savings: owners and '$adminGroup' only"
 # AI Incentive Program: everyone reads the standings; only owners and AI Hub Admins change them
 # (members included, so the working group can't edit the leaderboard by mistake).
 $L = "Lists/AIIncentiveProgram"
@@ -757,7 +796,7 @@ if ($ShareWithEveryone) {
 # ---------------------------------------------------------------------------
 Write-Step "Pages"
 $listUrls = @{ "Prompt Library" = "Lists/PromptLibrary"; "Friday Tips" = "Lists/FridayTips"; "Demo Videos" = "Lists/DemoVideos"; "Training Materials" = "TrainingMaterials"
-               "AI Agents" = "Lists/AIAgents"; "AI FAQ" = "Lists/AIFAQ"; "Hub Feedback" = "Lists/HubFeedback"
+               "AI Tools" = "Lists/AIAgents"; "AI Agents" = "Lists/AIAgents"; "AI FAQ" = "Lists/AIFAQ"; "Hub Feedback" = "Lists/HubFeedback"
                "Client AI Opt-Outs" = "Lists/ClientAIOptOuts" }
 
 # The Cassin AI Hub web part (webpart/, shipped as package/cassin-ai-hub-webpart.sppkg) draws
@@ -950,7 +989,7 @@ foreach ($loc in "TopNavigationBar", "QuickLaunch") {
     Add-Nav $loc "Prompt Library" "SitePages/Prompt-Library.aspx" | Out-Null
     Add-Nav $loc "Friday Tips" "SitePages/Friday-Tips.aspx" | Out-Null
     Add-Nav $loc "Training & Videos" "SitePages/Demo-Videos.aspx" | Out-Null
-    Add-Nav $loc "Agents & Tools" "SitePages/Agents-and-Tools.aspx" | Out-Null
+    Add-Nav $loc "AI Tools" "SitePages/Agents-and-Tools.aspx" | Out-Null
     Add-Nav $loc "News" "_layouts/15/news.aspx" | Out-Null
     Add-Nav $loc "Feedback" "SitePages/Feedback.aspx" | Out-Null
     # "AI Working Group" menu. Everyone sees it; the pages themselves are restricted, so anyone
@@ -964,7 +1003,7 @@ foreach ($loc in "TopNavigationBar", "QuickLaunch") {
     $adoptAud  = & $aud @($AdminAudience)
     Add-PnPNavigationNode -Location $loc -Title "AI Program status" -Url "$siteRel/SitePages/Program-Status.aspx" -Parent $wg @statusAud | Out-Null
     Add-PnPNavigationNode -Location $loc -Title "Copilot adoption (admins)" -Url "$siteRel/SitePages/Copilot-Adoption.aspx" -Parent $wg @adoptAud | Out-Null
-    Add-PnPNavigationNode -Location $loc -Title "Agent usage (admins)" -Url "$siteRel/SitePages/Agent-Usage.aspx" -Parent $wg @adoptAud | Out-Null
+    Add-PnPNavigationNode -Location $loc -Title "Tool usage (admins)" -Url "$siteRel/SitePages/Agent-Usage.aspx" -Parent $wg @adoptAud | Out-Null
     $titles = (Get-PnPNavigationNode -Location $loc | ForEach-Object Title) -join " | "
     Write-Host "  $loc`: $titles"
 }
@@ -986,7 +1025,7 @@ Write-Step "Done"
 Write-Host "Open $siteUrl" -ForegroundColor Green
 Write-Host "Program status (owners and members only): $siteUrl/SitePages/Program-Status.aspx"
 Write-Host "Copilot adoption (owners and '$adminGroup' only): $siteUrl/SitePages/Copilot-Adoption.aspx"
-Write-Host "Agent usage (owners and '$adminGroup' only): $siteUrl/SitePages/Agent-Usage.aspx"
+Write-Host "Tool usage (owners and '$adminGroup' only): $siteUrl/SitePages/Agent-Usage.aspx"
 if (-not $ShareWithEveryone) {
     Write-Host "The site is not shared with the firm yet. Add pilot users to '$($visitors.Title)', or re-run with -ShareWithEveryone at launch."
 }

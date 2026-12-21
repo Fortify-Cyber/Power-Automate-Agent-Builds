@@ -274,7 +274,7 @@ export class AdoptionData {
     return body.value[0] || null;
   }
 
-  /** The Copilot credits last saved for admins (the Agent usage page uses them for Cowork). */
+  /** The Copilot credits last saved for admins (the Tool usage page uses them for Cowork). */
   public async storedCredits(): Promise<ICreditsRaw | null> {
     const stored = await this._readLatest();
     return stored?.credits && !stored.credits.error ? stored.credits : null;

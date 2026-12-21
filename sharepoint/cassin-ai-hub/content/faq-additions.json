@@ -1,18 +1,30 @@
 [
   {
-    "Title": "When should I use an agent instead of Copilot Chat?",
-    "Topic": "Agents",
-    "Answer": "Use Copilot Chat for one-off questions and drafts where you bring the context. Use an agent when you do the same task again and again with the same instructions and sources, or when colleagues do the same task. Rule of thumb: if you've typed the same long prompt three times, it's time for an agent. The Copilot Chat or an agent? guide on Training & Videos has more."
+    "Title": "When should I use an AI tool instead of Copilot Chat?",
+    "Topic": "AI tools",
+    "Answer": "Use Copilot Chat for one-off questions and drafts where you bring the context. Use a tool (an agent, plugin or app) when you do the same task again and again with the same instructions and sources, or when colleagues do the same task. Rule of thumb: if you've typed the same long prompt three times, it's time for a tool. The Copilot Chat or a tool? guide on Training & Videos has more.",
+    "Was": {
+      "Title": "When should I use an agent instead of Copilot Chat?",
+      "Answer": "Use Copilot Chat for one-off questions and drafts where you bring the context. Use an agent when you do the same task again and again with the same instructions and sources, or when colleagues do the same task. Rule of thumb: if you've typed the same long prompt three times, it's time for an agent. The Copilot Chat or an agent? guide on Training & Videos has more."
+    }
   },
   {
-    "Title": "How do I build my own agent?",
-    "Topic": "Agents",
-    "Answer": "In Copilot Chat, select New agent (or Create agent) under Agents in the left pane. Describe what it should do, add the SharePoint sources it should use and two or three starter prompts, then test it with real examples before you select Create. The Build and share your own Copilot agent guide on Training & Videos walks through each step, and the Prompt Library's Write instructions for my agent prompt drafts the instructions for you."
+    "Title": "How do I build my own AI tool?",
+    "Topic": "AI tools",
+    "Answer": "Most tools start as an agent. In Copilot, select Plugins in the left pane (it used to say Agents), then New agent. Describe what it should do, add the SharePoint sources it should use and two or three starter prompts, then test it with real examples before you select Create. If you're in Microsoft's Frontier program, you can build an app with App Builder instead. The Build and share your own AI tool guide on Training & Videos walks through both, and the Prompt Library's Write instructions for my agent prompt drafts an agent's instructions for you.",
+    "Was": {
+      "Title": "How do I build my own agent?",
+      "Answer": "In Copilot Chat, select New agent (or Create agent) under Agents in the left pane. Describe what it should do, add the SharePoint sources it should use and two or three starter prompts, then test it with real examples before you select Create. The Build and share your own Copilot agent guide on Training & Videos walks through each step, and the Prompt Library's Write instructions for my agent prompt drafts the instructions for you."
+    }
   },
   {
-    "Title": "How do I share my agent and get it listed on the AI Hub?",
-    "Topic": "Agents",
-    "Answer": "Select your agent in Copilot, then … (More) > Share, and choose the people, Team or group (or everyone at the firm, if offered). Then submit it on the Feedback page with the type Submit my agent to the AI Hub, including the share link. Once the AI Committee accepts it, it appears on Agents & Tools and counts toward the AI incentive program. Keep its name the same once it's listed: Agent usage counts runs by name."
+    "Title": "How do I share my tool and get it listed on the AI Hub?",
+    "Topic": "AI tools",
+    "Answer": "For an agent, open it in Copilot (under Plugins), then select … (More) > Share, and choose the people, Team or group (or everyone at the firm, if offered). For an app, select Share in App Builder and send the link. Then submit it on the Feedback page with the type Submit my tool to the AI Hub, including the share link. Once the AI Committee accepts it, it appears on AI Tools and counts toward the AI incentive program. Keep its name the same once it's listed: Tool usage counts runs by name.",
+    "Was": {
+      "Title": "How do I share my agent and get it listed on the AI Hub?",
+      "Answer": "Select your agent in Copilot, then … (More) > Share, and choose the people, Team or group (or everyone at the firm, if offered). Then submit it on the Feedback page with the type Submit my agent to the AI Hub, including the share link. Once the AI Committee accepts it, it appears on Agents & Tools and counts toward the AI incentive program. Keep its name the same once it's listed: Agent usage counts runs by name."
+    }
   },
   {
     "Title": "Can Copilot find my comments from prior deals with the same opposing counsel?",

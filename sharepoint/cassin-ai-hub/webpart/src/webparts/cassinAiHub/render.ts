@@ -216,13 +216,13 @@ export function training(rows: ITrainingFile[], webUrl: string): string {
   }).join('');
 }
 
-// Agents & Tools, for the whole firm: what they can use today, then a short "Coming next".
+// AI Tools (AI Tools list, Lists/AIAgents), for the whole firm: what they can use today, then a short "Coming next".
 // Proposed and Retired agents aren't shown; the full pipeline is on the working group's
 // Program status page.
 export function agents(rows: IAgent[], vote?: (a: IAgent) => string): string {
   const now = rows.filter(a => a.AgentStatus === 'Live');
   const next = rows.filter(a => a.AgentStatus === 'Pilot' || a.AgentStatus === 'Up next');
-  if (!now.length && !next.length) return empty('No agents listed yet.');
+  if (!now.length && !next.length) return empty('No tools listed yet.');
   const card = (a: IAgent): string => {
     const v = vote ? vote(a) : '';
     return `<article class="card">
@@ -230,14 +230,14 @@ export function agents(rows: IAgent[], vote?: (a: IAgent) => string): string {
     ${a.HowToStart ? `<p style="font-size:15px;color:var(--muted)"><strong style="color:var(--navy)">How to start:</strong> ${esc(a.HowToStart)}</p>` : ''}
     <p class="foot" style="font-size:13px;color:var(--faint);margin:0">Champion: ${esc(a.Champion || 'to be named')}</p></article>`;
   };
-  // One plain line per upcoming agent: its first sentence.
+  // One plain line per upcoming tool: its first sentence.
   const firstSentence = (t: string): string => { const m = (t || '').match(/^.*?[.!?](\s|$)/); return (m ? m[0] : t || '').trim(); };
   const upcoming = (a: IAgent): string => `<li class="next-item">
     <div class="next-name"><strong>${esc(a.Title)}</strong><span class="pill ${pillClass(a.AgentStatus)}">${a.AgentStatus === 'Pilot' ? 'In pilot' : 'Up next'}</span></div>
     ${a.WhatItDoes ? `<p>${esc(firstSentence(a.WhatItDoes))}</p>` : ''}
     ${a.Expected ? `<p class="when">Expected: ${esc(a.Expected)}</p>` : ''}</li>`;
   return `<h3 class="group">Use these now</h3>
-    ${now.length ? `<div class="grid">${now.map(card).join('')}</div>` : empty('Nothing firm-wide yet. The first agents are in pilot; see below.')}
+    ${now.length ? `<div class="grid">${now.map(card).join('')}</div>` : empty('Nothing firm-wide yet. The first tools are in pilot; see below.')}
     ${next.length ? `<h3 class="group" style="margin-top:28px">Coming next</h3>
       <p style="color:var(--muted);font-size:15px">Being piloted or built now. Want to try one early? Say so in Feedback.</p>
       <ul class="next-list">${next.map(upcoming).join('')}</ul>` : ''}`;

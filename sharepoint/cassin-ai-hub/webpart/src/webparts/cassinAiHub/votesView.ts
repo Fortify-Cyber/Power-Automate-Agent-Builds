@@ -28,7 +28,7 @@ export function promptItem(p: IPrompt): IVoteItem {
   };
 }
 
-/** A live agent as a vote item; `runs` comes from the incentive standings, when they have it. */
+/** A live tool (AI Tools list) as a vote item; `runs` comes from the incentive standings, when they have it. */
 export function agentItem(a: IAgent, runs?: number): IVoteItem {
   return {
     key: voteKey('agent', a.Id), kind: 'agent', title: a.Title,
@@ -122,7 +122,7 @@ export class Votes {
 
 export interface IBoardLinks { library: string; agents: string; submit: string }
 
-/** "Most useful right now": prompts and agents ranked by votes, and the contributors leaderboard. */
+/** "Most useful right now": prompts and tools ranked by votes, and the contributors leaderboard. */
 export class MostUsefulView {
   private _tab: 'prompts' | 'agents' = 'prompts';
   private _sort: BoardSort = 'month';
@@ -140,7 +140,7 @@ export class MostUsefulView {
       <div class="mu-grid">
         <div class="mu-card">
           <div class="mu-bar">
-            <div class="mu-tabs" role="tablist">${this._tabBtn('prompts', 'Prompts')}${this._tabBtn('agents', 'Agents')}</div>
+            <div class="mu-tabs" role="tablist">${this._tabBtn('prompts', 'Prompts')}${this._tabBtn('agents', 'Tools')}</div>
             <div class="mu-sorts" role="group" aria-label="Order">${this._sortBtn('month', 'Popular this month')}${this._sortBtn('all', 'All time')}${this._sortBtn('new', 'New')}</div>
           </div>
           <div data-mu-list>${this._list()}</div>
@@ -182,7 +182,7 @@ export class MostUsefulView {
   private _list(): string {
     const agents = this._tab === 'agents';
     const items = agents ? this._agents : this._prompts;
-    if (!items.length) return `<div class="empty">${agents ? 'No agents listed yet.' : 'No prompts yet.'}</div>`;
+    if (!items.length) return `<div class="empty">${agents ? 'No tools listed yet.' : 'No prompts yet.'}</div>`;
     const v = this._votes, now = this._now();
     const rows = rank(items, v.tallies, this._sort).slice(0, BOARD_SIZE).map((i, n) => {
       const t = v.of(i.key);
@@ -197,7 +197,7 @@ export class MostUsefulView {
       return `<li class="mu-row"><span class="mu-rank">${n + 1}</span>${v.button(i)}
         <div class="mu-t"><a href="${esc(href)}">${esc(i.title)}</a><div class="mu-m">${bits}</div></div></li>`;
     }).join('');
-    const more = agents ? `<a class="mu-more" href="${esc(this._links.agents)}">See all agents on Agents &amp; Tools →</a>`
+    const more = agents ? `<a class="mu-more" href="${esc(this._links.agents)}">See all on AI Tools →</a>`
       : `<a class="mu-more" href="${esc(`${this._links.library}?sort=useful`)}">See all ${items.length} prompts, sorted by most useful →</a>`;
     return `<ol class="mu-list">${rows}</ol>${more}`;
   }
@@ -217,8 +217,8 @@ export class MostUsefulView {
     else if (!top.some(c => c.me)) you = `You: ▲ ${mine.votes} this quarter for ${esc(sharedText(mine))}.`;
     return `<div class="mu-card mu-lb">
       <h4>Most useful contributors</h4>
-      <p class="s">Votes this quarter (${esc(quarterLabel(quarterAt(now)))}) on the prompts and agents people shared. AI Working Group and Fortify entries aren't counted.</p>
-      ${rows ? `<ol>${rows}</ol>` : '<p class="mu-none">No votes yet this quarter. Click ▲ on a prompt or agent that saved you time.</p>'}
+      <p class="s">Votes this quarter (${esc(quarterLabel(quarterAt(now)))}) on the prompts and tools people shared. AI Working Group and Fortify entries aren't counted.</p>
+      ${rows ? `<ol>${rows}</ol>` : '<p class="mu-none">No votes yet this quarter. Click ▲ on a prompt or tool that saved you time.</p>'}
       ${you ? `<div class="you">${you}</div>` : ''}
       <p class="how">Votes count once per person, and you can't vote for your own.</p></div>`;
   }

@@ -55,7 +55,7 @@ export class ProgramStatusView {
     return `<div class="ah ps">
       <div class="ah-tiles five">${STAGES.map(s => `<div class="ah-tile stage" style="--c:${STAGE_COLOR[s]}"><div class="k">${s}</div><div class="v">${count(s)}</div></div>`).join('')}</div>
       ${PARKED.some(s => count(s)) ? `<p class="ps-parked">${PARKED.filter(s => count(s)).map(s => `${s}: <b>${count(s)}</b>`).join(' · ')}</p>` : ''}
-      ${unpublished.length && this._canManage ? `<div class="ah-warn"><b>Ready for the hub?</b> ${unpublished.map(i => esc(i.Title)).join(', ')} ${unpublished.length === 1 ? 'is' : 'are'} at Firm rollout or Live with no <i>Published on hub</i> link. Add ${unpublished.length === 1 ? 'it' : 'them'} to Agents &amp; Tools, the Prompt Library or a tip, then paste that link into the roadmap item.</div>` : ''}
+      ${unpublished.length && this._canManage ? `<div class="ah-warn"><b>Ready for the hub?</b> ${unpublished.map(i => esc(i.Title)).join(', ')} ${unpublished.length === 1 ? 'is' : 'are'} at Firm rollout or Live with no <i>Published on hub</i> link. Add ${unpublished.length === 1 ? 'it' : 'them'} to AI Tools, the Prompt Library or a tip, then paste that link into the roadmap item.</div>` : ''}
       <div class="ah-head"><div class="ah-lock">🔒 AI Working Group only</div>
         <div class="ah-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-ps-tab="${k}" aria-selected="${k === this._tab}" class="${k === this._tab ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <section data-ps-view="stage"><div data-ps-roadmap="stage"></div>${this._edit(this._links.roadmap, 'Edit the roadmap')}</section>

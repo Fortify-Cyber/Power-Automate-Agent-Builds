@@ -33,15 +33,15 @@ import { agentItem, MostUsefulView, promptItem, Votes, type IMe } from './votesV
  * (adoptionData.ts); the page itself is restricted to owners and AI Hub Admins by the
  * deploy script.
  *
- * The "agentUsage" section is the admin-only Agent usage page (agentsData.ts): which Copilot
- * agents people use, how often, who built them and the time they save, counted from
+ * The "agentUsage" section is the admin-only Tool usage page (agentsData.ts): which Copilot
+ * tools (agents, plugins and apps) people use, how often, who built them and the time they save, counted from
  * Microsoft Purview's audit log through Microsoft Graph.
  *
  * The "programStatus" section is the AI Working Group's roadmap page (programStatus.ts), read
  * from lists only site owners and members can open.
  *
  * "mostUseful" is the home page's board of the prompts and agents people voted most useful, with
- * the contributors leaderboard (votesView.ts). The Prompt Library and Agents & Tools sections
+ * the contributors leaderboard (votesView.ts). The Prompt Library and AI Tools sections
  * show the same ▲ buttons. Votes are rows in the Hub Votes list; without it (before the deploy
  * script adds it) the pages show no buttons.
  */
@@ -62,11 +62,11 @@ const SECTIONS: Array<{ key: Section; text: string; list: string }> = [
   { key: 'videos', text: 'Demo videos', list: LISTS.videos },
   { key: 'training', text: 'Training materials (by session)', list: LISTS.training },
   { key: 'incentives', text: 'AI incentive program (standings and leaderboard)', list: LISTS.incentives },
-  { key: 'agents', text: 'Agents & tools', list: LISTS.agents },
+  { key: 'agents', text: 'AI tools', list: LISTS.agents },
   { key: 'faq', text: 'FAQ', list: LISTS.faq },
   { key: 'myFeedback', text: 'My feedback', list: LISTS.feedback },
   { key: 'adoption', text: 'Copilot adoption (admins only)', list: HISTORY_LIST },
-  { key: 'agentUsage', text: 'Agent usage (admins only)', list: SAVINGS_LIST },
+  { key: 'agentUsage', text: 'Tool usage (admins only)', list: SAVINGS_LIST },
   { key: 'programStatus', text: 'Program status (working group)', list: LISTS.roadmap },
   { key: 'restrictedNav', text: 'Links to the restricted pages (top of Home)', list: LISTS.roadmap }
 ];
@@ -300,7 +300,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
         const pages: Array<[boolean, string, string, Section]> = [
           [wg, STATUS_PAGE, 'AI Program status', 'programStatus'],
           [admin, ADOPTION_PAGE, 'Copilot adoption', 'adoption'],
-          [admin && agentsPage, AGENTS_PAGE, 'Agent usage', 'agentUsage']
+          [admin && agentsPage, AGENTS_PAGE, 'Tool usage', 'agentUsage']
         ];
         const links = pages.filter(([ok]) => ok).map(([, page, label, sec]) => sec === section
           ? `<span class="on" aria-current="page">${label}</span>`
@@ -392,7 +392,7 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
 
   private _onInput(e: Event): void {
     if (this._adoption?.onInput(e)) return;
-    // Dates in the Agent usage range picker: act once, when a date is chosen.
+    // Dates in the Tool usage range picker: act once, when a date is chosen.
     if (e.type === 'change' && this._agents?.onInput(e)) return;
     const input = e.target as HTMLInputElement;
     if (!input.hasAttribute('data-search')) return;

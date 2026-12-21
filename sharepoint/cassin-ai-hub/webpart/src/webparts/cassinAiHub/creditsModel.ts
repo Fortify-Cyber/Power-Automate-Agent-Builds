@@ -106,7 +106,7 @@ export function dollars(credits: number): string {
   return v < 100 ? `$${v.toFixed(2)}` : `$${Math.round(v).toLocaleString('en-US')}`;
 }
 
-/** Credit services that are themselves an agent on the Agent usage page (matched by name). */
+/** Credit services that are themselves an agent on the Tool usage page (matched by name). */
 export const SERVICE_AGENTS: Record<string, string[]> = { cowork: ['copilot cowork', 'cowork'], workiq: ['work iq'] };
 
 // ---- what the Credits tab shows ----------------------------------------------

@@ -143,9 +143,9 @@ export function contributors(items: IVoteItem[], votes: IVote[], now: string, me
   return Array.from(people.values()).sort((a, b) => b.votes - a.votes || a.name.localeCompare(b.name));
 }
 
-/** "2 prompts, 1 agent". */
+/** "2 prompts, 1 tool". */
 export function sharedText(c: IContributor): string {
   const part = (n: number, w: string): string => (n ? `${n} ${w}${n === 1 ? '' : 's'}` : '');
-  return [part(c.prompts, 'prompt'), part(c.agents, 'agent')].filter(Boolean).join(', ');
+  return [part(c.prompts, 'prompt'), part(c.agents, 'tool')].filter(Boolean).join(', ');
 }
 
