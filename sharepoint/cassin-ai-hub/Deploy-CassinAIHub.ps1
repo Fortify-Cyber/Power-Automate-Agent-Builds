@@ -208,6 +208,27 @@ function New-HubList([string] $Title, [string] $Url, [string] $TitleLabel, [stri
     Set-PnPList -Identity $Url -Description $Description | Out-Null
     if ($TitleLabel) { Set-PnPField -List $Url -Identity "Title" -Values @{ Title = $TitleLabel } | Out-Null }
 }
+# Turns content approval off, so what people add shows straight away (prompts, from 1.13.7).
+# Submissions still waiting are approved first. Anything an owner rejected would become visible
+# to everyone, so in that case approval stays on and the names are listed. True once it's off.
+function Disable-Approval([string] $List) {
+    if (-not (Get-PnPList -Identity $List -Includes EnableModeration).EnableModeration) { return $true }
+    $items = @(Get-PnPListItem -List $List -PageSize 500)
+    $rejected = @($items | Where-Object { [string] $_["_ModerationStatus"] -eq "1" })
+    if ($rejected.Count) {
+        Write-Host "  Approval is still ON: turning it off would show these rejected items to everyone:" -ForegroundColor Yellow
+        $rejected | ForEach-Object { Write-Host "    $($_["Title"])" -ForegroundColor Yellow }
+        Write-Host "  Delete them from the list (or approve them), then run this script again." -ForegroundColor Yellow
+        return $false
+    }
+    foreach ($i in @($items | Where-Object { [string] $_["_ModerationStatus"] -in @("2", "3") })) {
+        Set-PnPListItem -List $List -Identity $i.Id -Values @{ "_ModerationStatus" = 0 } | Out-Null
+        Write-Host "  now visible to everyone: '$($i["Title"])' (was waiting for approval)"
+    }
+    Set-PnPList -Identity $List -EnableModeration $false | Out-Null
+    Write-Host "  approval turned off"
+    return $true
+}
 function Set-HubView([string] $List, [string] $Title, [string[]] $Fields, [string] $Query = "",
                      [int] $RowLimit = 100, [switch] $Default) {
     # Update in place on re-runs: SharePoint won't delete a list's default view.
@@ -248,7 +269,7 @@ function New-Pill([hashtable] $Colors) {
 # ---- Prompt Library -------------------------------------------------------
 Write-Step "Prompt Library"
 $L = "Lists/PromptLibrary"
-New-HubList "Prompt Library" $L "Prompt name" "Copilot prompts that work at Cassin. Anyone can submit one; the AI Working Group approves them."
+New-HubList "Prompt Library" $L "Prompt name" "Copilot prompts that work at Cassin. Anyone can add one, and votes decide which get the most visibility."
 Add-NoteField   $L "PromptText" "Prompt" "Required=`"TRUE`""
 Add-ChoiceField $L "Category" "Category" @("Getting started", "Email & correspondence", "Document review", "Drafting",
     "Deal management", "Meetings & calls", "Research & summaries", "Excel & data", "Getting organized") -Extra "Required=`"TRUE`""
@@ -263,7 +284,7 @@ Add-NoteField   $L "HowToUse" "How to use it"
 Add-NoteField   $L "WatchOuts" "Check before you rely on it"
 Add-HubField    $L "Featured" "Featured" "Boolean" $noNewForm "<Default>0</Default>"
 Add-HubField    $L "Contributor" "Source" "Text" $noNewForm
-Set-PnPField -List $L -Identity "PromptText" -Values @{ Description = "Use [brackets] for the parts people fill in. Don't include client names, deal details or anything confidential: approved prompts are visible to the whole firm." } | Out-Null
+Set-PnPField -List $L -Identity "PromptText" -Values @{ Description = "Use [brackets] for the parts people fill in. Don't include client names, deal details or anything confidential: your prompt is visible to the whole firm as soon as you save it." } | Out-Null
 
 if (Test-ListEmpty $L) {
     foreach ($p in (Read-Content "prompts.json")) {
@@ -274,28 +295,27 @@ if (Test-ListEmpty $L) {
     }
     Write-Host "  added starter prompts"
 }
-# Content approval: staff submissions stay pending (visible to the submitter and owners)
-# until approved. Turned on after seeding, so the starter prompts are already approved.
-Set-PnPList -Identity $L -EnableModeration $true -WriteSecurity WriteOnlyMyItems | Out-Null
+# People can change only their own prompts (owners can change or delete any).
+Set-PnPList -Identity $L -WriteSecurity WriteOnlyMyItems | Out-Null
+$approvalOn = -not (Disable-Approval $L)
 
 # Prompts added after launch (content/prompt-additions.json, e.g. ones the working group
-# shares): each is added once, by name, and approved. To take one down later, delete it in
+# shares): each is added once, by name. To take one down later, delete it in
 # the list and remove it from the file. To revise one, see Update-Revised.
 $existing = @{}
 Get-PnPListItem -List $L -PageSize 500 | ForEach-Object { $existing[([string] $_["Title"]).ToLower()] = $_ }
 foreach ($p in (Read-Content "prompt-additions.json")) {
     $item = Find-Entry $existing $p
     if ($item) {
-        Update-Revised $L $item $p @{ Title = "Title"; Prompt = "PromptText"; HowToUse = "HowToUse"; WatchOuts = "WatchOuts" } -Approve
+        Update-Revised $L $item $p @{ Title = "Title"; Prompt = "PromptText"; HowToUse = "HowToUse"; WatchOuts = "WatchOuts" } -Approve:$approvalOn
         continue
     }
     $item = Add-PnPListItem -List $L -Values @{
         Title = $p.Title; PromptText = $p.Prompt; Category = $p.Category; Practice = $p.Practice
         WorksIn = [string[]] $p.WorksIn; HowToUse = $p.HowToUse; WatchOuts = $p.WatchOuts
         Featured = [bool] $p.Featured; Contributor = $p.Contributor }
-    try { Set-PnPListItem -List $L -Identity $item.Id -Values @{ "_ModerationStatus" = 0 } | Out-Null; $note = "approved" }
-    catch { $note = "approve it in Prompt Library → Approve/reject items" }
-    Write-Host "  added '$($p.Title)' from $($p.Contributor) ($note)"
+    if ($approvalOn) { try { Set-PnPListItem -List $L -Identity $item.Id -Values @{ "_ModerationStatus" = 0 } | Out-Null } catch { } }
+    Write-Host "  added '$($p.Title)' from $($p.Contributor)"
 }
 Set-HubView $L "By category" @("LinkTitle", "PromptText", "WorksIn", "Practice") `
     "<GroupBy Collapse=`"FALSE`"><FieldRef Name=`"Category`" /></GroupBy><OrderBy><FieldRef Name=`"Title`" /></OrderBy>" -Default

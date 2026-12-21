@@ -94,11 +94,11 @@ export class HubData {
   }
 
   public prompts(): Promise<IPrompt[]> {
-    // Only approved prompts: owners would otherwise also see pending submissions.
+    // Every prompt: submissions show straight away (no approval), and votes decide what's on Home.
     type Row = IPrompt & { Author?: { Title?: string } | null };
     return this._items<Row>(LISTS.prompts,
       'Id,Title,PromptText,Category,Practice,WorksIn,HowToUse,WatchOuts,Featured,Contributor,Created,AuthorId,Author/Title',
-      'OData__ModerationStatus eq 0', 'Title', 'Author')
+      '', 'Title', 'Author')
       .then(rows => rows.map(({ Author, ...r }) => ({ ...r, WorksIn: asArray(r.WorksIn), AuthorName: Author?.Title || '' })));
   }
 

@@ -10,7 +10,7 @@ A SharePoint communication site for Cassin & Cassin's Microsoft 365 Copilot prog
 |---|---|---|
 | **Home** | Welcome band, the incentive program, **Most useful right now** (the prompts and tools people voted most useful, and the contributors leaderboard), links to every section, news, this week's tip | `Hub Votes` list |
 | **Get Started** | First five minutes, where Copilot lives, how to write a prompt. Menu also has *Use AI responsibly* and *FAQ* | page text |
-| **Prompt Library** | Starter prompts written for commercial real estate lending work plus prompts shared by the team (for example Eric Kaden's agency prompts), grouped by category, with search, category and **Team** filters (Agency team first). Every Friday tip's prompt is included. Staff can **submit** prompts, which wait for approval | `Prompt Library` list (content approval on) |
+| **Prompt Library** | Starter prompts written for commercial real estate lending work plus prompts shared by the team (for example Eric Kaden's agency prompts), grouped by category, with search, category and **Team** filters (Agency team first). Every Friday tip's prompt is included. Anyone can **submit** a prompt; it shows straight away, and upvotes give it more visibility | `Prompt Library` list |
 | **Friday Tips** | Every tip sent so far (Oct 2–23), newest first, with steps, prompt and video | `Friday Tips` list |
 | **Training & Videos** | Materials from the firm's AI training sessions (presentations, worksheets, handouts, recordings), grouped by session with Open and Download, then Microsoft how-to videos and anything recorded at Cassin | `Training Materials` library + `Demo Videos` list + `Recordings` library |
 | **AI Tools** (page address `Agents-and-Tools.aspx`) | **Copilot Chat or a tool?** and **Build and share your own** (two short panels linking to the guides), then **Use these now** (live tools: Copilot agents, plugins and apps, with how to start) and a short **Coming next** (in pilot or up next, with rough timing). Proposed tools aren't shown | `AI Tools` list (address `Lists/AIAgents`) |
@@ -75,7 +75,7 @@ If the footer menu doesn't exist yet, the script skips the footer links and says
 ### 5. Check it (5 min)
 Open the site and check:
 - [ ] Home shows the news posts, this week's tip and **Most useful right now**. Click ▲ on a prompt: the count goes up; click again to take it back.
-- [ ] **Prompt Library**: the Submit a prompt button opens the form. Submit a test prompt, then approve it from the list's **Approve/reject items** view.
+- [ ] **Prompt Library**: the Submit a prompt button opens the form. Submit a test prompt, check that it appears on the page, then delete it.
 - [ ] **Feedback**: submit a test item and confirm it appears under *Your feedback*.
 - [ ] The menu shows the eight items, with Get Started opening a three-item dropdown.
 
@@ -88,7 +88,7 @@ If a section says it couldn't load, or you see a plain list table instead of car
 - **Anonymous feedback.** The feedback list records who submitted. If people want to stay anonymous, create a Microsoft Form with anonymous responses and add it to the Feedback page with the **Microsoft Forms** web part.
 
 ### 7. Launch
-1. Add the AI Working Group as **site owners** (Settings → Site permissions). Owners approve prompts and answer feedback.
+1. Add the AI Working Group as **site owners** (Settings → Site permissions). Owners can edit or remove any prompt and answer feedback.
 2. Pilot: add a few people to the **Visitors** group.
 3. Firm-wide: run the script again with `-ShareWithEveryone`, or share the site with *Everyone except external users* as **Read**.
 4. Optional: in the SharePoint admin center, make it a **home site** or add it to the **Viva Connections** app bar so it appears in Teams.
@@ -199,10 +199,10 @@ How it fits together:
 | Task | How |
 |---|---|
 | Add this week's Friday tip | Friday Tips → **+ New**. Fill in Tip #, Sent on, prompt and video. Home shows the newest tip automatically, and its prompt appears in the Prompt Library under **From Friday Tips** (no need to add it there too) |
-| Add a prompt someone shared (with credit) | Prompt Library → **+ New**: set **Team** (for example Agency team) and **Source** to their name; it shows as "Shared by …". Or add it to `content/prompt-additions.json` and run the deploy script, which adds and approves it once. Start the *Check before you rely on it* text with "Being tested" to show the Being tested label |
+| Add a prompt someone shared (with credit) | Prompt Library → **+ New**: set **Team** (for example Agency team) and **Source** to their name; it shows as "Shared by …". Or add it to `content/prompt-additions.json` and run the deploy script, which adds it once |
 | Review a tool someone built | Hub Feedback, type **Submit my tool to the AI Hub**: the builder gives the tool's name, what it does, how to start and the share link. When the AI Committee accepts it, add it to **AI Tools** (Status *Live*, **Built by (Cassin)**, **Listed on hub**) and set the feedback's Status to Done. Use the tool's name exactly as it appears in Copilot (for an app, its name in App Builder), or put that name in **Name in Microsoft 365** |
 | Add an FAQ question | AI FAQ → **+ New**. Or add it to `content/faq-additions.json` and run the deploy script, which adds it once |
-| Approve a submitted prompt | Prompt Library → view **Approve/reject items** → select → **Approve** |
+| Take down a prompt | Prompt Library list → select it → **Delete** (site owners). Prompts aren't approved first (from 1.13.7), so glance at new ones now and then for client names or deal details |
 | Feature a prompt on Home | Edit the prompt and tick **Featured**: featured prompts fill Home's *Most useful* board while there are few votes. After that, votes decide what's on Home |
 | Answer feedback | Hub Feedback → set **Status** and **Our response**. The submitter sees both |
 | Add training material | **Training Materials** library (link on the Training & Videos page) → **Upload** the presentation, worksheet or recording, then fill in **Training session** (the same name for every file from one session), **Type**, **Session date**, **Presented by** and **What it covers**. The page groups files by session, newest first. Starter files are in `content/training/` and listed in `content/training.json` (added once) |

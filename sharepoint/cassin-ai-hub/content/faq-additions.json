@@ -38,5 +38,13 @@
         "Yes. For redlines saved in NetDocs, use Find my prior redlines in NetDocs: Copilot Chat searches NetDocs through the firm's NetDocuments connector, including each document's version history and prior redlines, so it can show what you asked for and whether the final version kept it. It uses your own NetDocs permissions. For comments that went by email, use Find my prior comments with the same opposing counsel."
       ]
     }
+  },
+  {
+    "Title": "How do I add a prompt to the Prompt Library?",
+    "Topic": "This site",
+    "Answer": "Open the Prompt Library and select Submit a prompt. Everyone at the firm can see it as soon as you save it, so leave out client names and deal details. Upvotes give a prompt more visibility: the ones with the most votes show on the home page.",
+    "Was": {
+      "Answer": "Open the Prompt Library and select Submit a prompt. Your prompt is visible to you straight away and to everyone else once the AI Working Group approves it."
+    }
   }
 ]

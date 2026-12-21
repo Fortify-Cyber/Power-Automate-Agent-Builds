@@ -185,7 +185,7 @@
           [
             {
               "Type": "Text",
-              "Html": "<p><strong>Have a prompt that works?</strong> Share it. It appears for everyone once the AI Working Group approves it. Leave out client names and deal details.</p>"
+              "Html": "<p><strong>Have a prompt that works?</strong> Add it. Everyone sees it straight away, and the prompts with the most upvotes get the most visibility. Leave out client names and deal details.</p>"
             },
             {
               "Type": "Button",

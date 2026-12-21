@@ -57,7 +57,7 @@ export function promptCard(p: IPrompt, clamp = false, vote = ''): string {
   // Copy sits above the prompt so it's visible without scrolling past a long prompt.
   return `<article class="card">
     ${vote ? `<div class="card-top"><h4>${esc(p.Title)}</h4>${vote}</div>` : `<h4>${esc(p.Title)}</h4>`}
-    <div class="meta">${p.Source ? `<a class="chip tipchip" href="${esc(p.Source.url)}">${esc(p.Source.label)}</a>` : `<span class="chip">${esc(p.Category)}</span>`}${p.WorksIn.map(w => `<span class="chip n">${esc(w)}</span>`).join('')}${/^being tested/i.test(p.WatchOuts || '') ? '<span class="chip testing">Being tested</span>' : ''}</div>
+    <div class="meta">${p.Source ? `<a class="chip tipchip" href="${esc(p.Source.url)}">${esc(p.Source.label)}</a>` : `<span class="chip">${esc(p.Category)}</span>`}${p.WorksIn.map(w => `<span class="chip n">${esc(w)}</span>`).join('')}</div>
     <div class="row prompt-actions">${copyBtn(p.PromptText)}${long && !clamp ? '<button type="button" class="btn ghost" data-expand aria-expanded="false">Show full prompt</button>' : ''}</div>
     <p class="prompt">${long ? `<span class="clamp">${esc(p.PromptText)}</span>` : esc(p.PromptText)}</p>
     ${p.HowToUse || p.WatchOuts ? `<details class="more"><summary>How to use it</summary>
