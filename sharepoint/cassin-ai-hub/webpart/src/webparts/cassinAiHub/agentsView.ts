@@ -131,6 +131,15 @@ export class AgentsView {
     if (v.apps && v.apps.problem) {
       out.push(`<div class="ah-warn">App opens (apps built in Microsoft Frontier, such as Deal Checklist) aren't counted for ${shortDate(v.apps.start)} to ${longDate(v.apps.end)}: Microsoft's audit search for them didn't run, so those days count agents and plugins only.<p class="detail">Microsoft's reply: <code>${esc(v.apps.problem)}</code></p></div>`);
     }
+    const unread = v.apps && !v.apps.problem ? Object.keys(v.apps.why || {}).reduce((t, k) => t + ((v.apps as NonNullable<typeof v.apps>).why as Record<string, number>)[k], 0) : 0;
+    if (v.apps && unread) {
+      const a = v.apps, why = a.why || {}, ops = a.ops || {};
+      const reasons: Record<string, string> = { operation: 'not an app open', failed: 'the open failed', name: 'no app name (counted as an unnamed app)', date: 'no date', user: 'no person' };
+      const list = (o: Record<string, number>, label?: Record<string, string>): string => Object.keys(o).map(k => `${(label && label[k]) || k}: ${o[k]}`).join(', ');
+      const detail = `Tool usage app-open search, ${a.start} to ${a.end}\nRecords from Microsoft: ${a.records}; read as app opens: ${a.opens}\nNot read: ${list(why, reasons)}\nOperations: ${list(ops)}\nLayout of one record (field names only, no values):\n${a.shape || '(none)'}`;
+      out.push(`<div class="ah-warn">Microsoft returned ${n(a.records)} app-open record${a.records === 1 ? '' : 's'} for ${shortDate(a.start)} to ${longDate(a.end)}, but ${n(unread)} couldn't be read fully (${esc(list(why, reasons))}), so app opens may be missing or unnamed. Send the details below to Fortify.
+        <details><summary>Details (field names only: no names, prompts or file names)</summary><pre style="white-space:pre-wrap;font-size:12px;user-select:all;max-height:320px;overflow:auto">${esc(detail)}</pre></details></div>`);
+    }
     const pending = v.pending;
     if (this._searching) {
       const days = pending ? `${shortDate(pending.start)} to ${longDate(pending.end)}` : v.through ? `the days after ${longDate(v.through)}` : 'tool use';

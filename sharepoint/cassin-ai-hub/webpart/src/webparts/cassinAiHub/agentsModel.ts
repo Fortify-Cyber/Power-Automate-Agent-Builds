@@ -50,7 +50,7 @@ export const normName = (n: string): string => n.toLowerCase().replace(/[^a-z0-9
 export interface IAgentStore {
   v: 1;
   /** How runs are counted. Counts saved by an earlier version are thrown away and recounted. */
-  cv: 7;
+  cv: 8;
   /** Who used Copilot at all on each day (New York time, the firm's working day), for the AI
    *  incentive program's power-user award: people listed once in `users`, days hold indexes. */
   users: string[];
@@ -65,12 +65,18 @@ export interface IAgentStore {
   pending: { queryId: string; appQueryId?: string | null; appProblem?: string | null; start: string; end: string; createdAt: string } | null;
   /** What the app-open search found for the last days counted, shown on the page so a search
    *  Microsoft refused, or records this page couldn't read, aren't silently missing. */
-  apps?: { start: string; end: string; records: number; opens: number; problem: string | null } | null;
+  apps?: {
+    start: string; end: string; records: number; opens: number; problem: string | null;
+    /** Records that couldn't be read, by reason, and the operations Microsoft returned. */
+    why?: Record<string, number>; ops?: Record<string, number>;
+    /** The layout (field names, no values) of one record that couldn't be read. */
+    shape?: string;
+  } | null;
   agents: Record<string, { id: string; name: string }>;
   days: Record<string, Record<string, Record<string, number>>>;
 }
 
-export const emptyStore = (): IAgentStore => ({ v: 1, cv: 7, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
+export const emptyStore = (): IAgentStore => ({ v: 1, cv: 8, recountFrom: null, through: null, since: null, pending: null, agents: {}, days: {}, users: [], active: {} });
 
 
 const DAY = 864e5;
@@ -133,24 +139,98 @@ export const baseName = (name: string): string => name.replace(/\s*\(app\)\s*$/i
 export const isMicrosoftTool = (name: string, builtBy: string): boolean =>
   builtBy.trim() ? /^microsoft\b/i.test(builtBy.trim()) : MICROSOFT_TOOLS.indexOf(normName(baseName(name))) >= 0;
 
-/** One app launch record → who opened which app and when; null for any other record. */
-export function parseAppLaunch(rec: Row): IAgentHit | null {
+/** Why an app-open record couldn't be read (or, for 'name', was counted without the app's name). */
+export type AppWhy = 'operation' | 'failed' | 'name' | 'date' | 'user';
+
+/**
+ * One app launch record → who opened which app and when, and if not, why not. Purview's export
+ * and Microsoft Graph lay these records out differently, so every field is looked for in several
+ * places: Graph's own fields, the audit data (an object or JSON text), the launch properties,
+ * and last the record's text.
+ */
+export function readAppLaunch(rec: Row): { hit: IAgentHit | null; why: AppWhy | null } {
+  const L = APP_LAUNCH.toLowerCase();
   const data = (rec.auditData ?? rec.AuditData ?? rec) as Row;
-  const op = s(rec.operation) || s(find(data, 'Operation'));
-  if (op.toLowerCase() !== APP_LAUNCH.toLowerCase()) return null;
-  const p = launchProps(data);
-  if (/^false$/i.test(p[`${APP}operation.is_successful`] || '') || /^fail/i.test(s(find(data, 'ResultStatus')))) return null;
-  const id = p[`${APP}resource.app.id`] || '';
-  const name = p[`${APP}resource.app.display_name`] || '';
-  if (!id && !name) return null;
-  const when = s(rec.createdDateTime) || s(find(data, 'CreationTime'));
+  const op = (s(rec.operation) || s(rec.Operation) || s(find(data, 'Operation'))).toLowerCase();
+  // Another operation (every Copilot interaction comes through here): not a launch.
+  if (op && op !== L) return { hit: null, why: 'operation' };
+  const p = launchProps(rec);
+  let text: string | undefined;
+  // The record as text without JSON escaping, to find a property wherever Microsoft nests it.
+  const grab = (re: RegExp): string => {
+    if (text === undefined) { try { text = JSON.stringify(rec).replace(/\\+/g, ''); } catch { text = ''; } }
+    const m = re.exec(text);
+    return m ? s(m[1]) : '';
+  };
+  // `name` is always one of this file's own property names, never text from a record.
+  const prop = (name: string): string => {
+    if (p[name]) return p[name];
+    const n = name.replace(/\./g, '\\.');
+    // eslint-disable-next-line @rushstack/security/no-unsafe-regexp
+    const after = new RegExp(`${n}"\\s*(?:,\\s*"value"\\s*)?:\\s*"([^"]{1,200})"`, 'i');
+    // eslint-disable-next-line @rushstack/security/no-unsafe-regexp
+    const before = new RegExp(`"value"\\s*:\\s*"([^"]{1,200})"\\s*,\\s*"name"\\s*:\\s*"${n}"`, 'i');
+    return grab(after) || grab(before);
+  };
+  if (!op && prop(`${APP}activity.name`).toLowerCase() !== L) return { hit: null, why: 'operation' };
+  if (/^false$/i.test(prop(`${APP}operation.is_successful`)) || /^fail/i.test(s(find(data, 'ResultStatus')))) return { hit: null, why: 'failed' };
+  const when = s(rec.createdDateTime) || s(find(data, 'CreationTime')) || s(rec.CreationDate) ||
+    grab(/"creationtime"\s*:\s*"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)/i);
   const day = when.slice(0, 10);
-  if (!isDate(day)) return null;
-  const upn = (s(rec.userPrincipalName) || p['enduser.principal_name'] || s(find(data, 'UserId'))).toLowerCase();
-  if (!upn) return null;
-  // Kept apart from an agent of the same name (an app often replaces an agent): "<name> (app)".
-  const key = name && normName(name) ? `app:${normName(name)}` : `app:id:${id.toLowerCase()}`;
-  return { day, key, id, name: name ? `${name} (app)` : `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})`, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true };
+  if (!isDate(day)) return { hit: null, why: 'date' };
+  const upn = (s(rec.userPrincipalName) || prop('enduser.principal_name') || s(find(data, 'UserId')) || s(rec.userId) || s(rec.UserId)).toLowerCase();
+  if (!upn) return { hit: null, why: 'user' };
+  const name = prop(`${APP}resource.app.display_name`);
+  const id = prop(`${APP}resource.app.id`) || (name ? '' : s(rec.objectId) || s(find(data, 'ObjectId')));
+  // Kept apart from an agent of the same name in the counts ("<name> (app)"); the page shows
+  // them as one tool. An open Microsoft logs with no app name or id is still counted.
+  const key = name && normName(name) ? `app:${normName(name)}` : id ? `app:id:${id.toLowerCase()}` : 'app:unnamed';
+  const shown = name ? `${name} (app)` : id ? `Copilot app (…${id.replace(/[^0-9a-z]/gi, '').slice(-6)})` : 'Copilot app (no name in Microsoft\'s record)';
+  return {
+    hit: { day, key, id, name: shown, upn, thread: s(rec.id) || s(find(data, 'Id')) || `${upn}|${when}`, when: when.slice(0, 19), app: true },
+    why: name || id ? null : 'name'
+  };
+}
+
+export function parseAppLaunch(rec: Row): IAgentHit | null {
+  return readAppLaunch(rec).hit;
+}
+
+/**
+ * The layout of a record, for working out why one couldn't be read: field names and the kind
+ * and length of each value, never the values. The exceptions are a property's own name (a
+ * dotted identifier such as "enduser.principal_name") and Microsoft's type labels.
+ */
+export function recordShape(rec: Row): string {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const add = (line: string): void => { if (!seen.has(line) && out.length < 90) { seen.add(line); out.push(line); } };
+  const label = /^(operation|recordtype|auditlogrecordtype|service|workload|@odata\.type|usertype)$/i;
+  const walk = (o: unknown, path: string, depth: number): void => {
+    if (depth > 7) return;
+    if (o === null || o === undefined) { add(`${path}: ${o === null ? 'null' : 'missing'}`); return; }
+    if (typeof o === 'string') {
+      const t = o.trim();
+      if ((t[0] === '{' || t[0] === '[') && t.length < 100000) {
+        try { const j = JSON.parse(t); add(`${path}: JSON text (${o.length})`); walk(j, `${path}{json}`, depth + 1); return; } catch { /* plain text */ }
+      }
+      const key = /@odata\.type$/.test(path) ? '@odata.type' : path.split('.').pop() || '';
+      const show = (/^name$/i.test(key) && /^[a-z_]+(\.[a-z_]+)+$/i.test(t)) || (label.test(key) && /^[\w.#-]{1,80}$/.test(t));
+      add(`${path}: text (${o.length})${show ? ` = ${t}` : ''}`);
+      return;
+    }
+    if (typeof o !== 'object') {
+      const key = /@odata\.type$/.test(path) ? '@odata.type' : path.split('.').pop() || '';
+      add(`${path}: ${typeof o}${label.test(key) ? ` = ${String(o)}` : ''}`);
+      return;
+    }
+    if (Array.isArray(o)) { add(`${path}: list (${o.length})`); o.slice(0, 40).forEach(x => walk(x, `${path}[]`, depth + 1)); return; }
+    const keys = Object.keys(o as Row);
+    if (!keys.length) add(`${path}: empty object`);
+    keys.forEach(k => walk((o as Row)[k], path ? `${path}.${k}` : k, depth + 1));
+  };
+  walk(rec, '', 0);
+  return out.join('\n').slice(0, 4000);
 }
 
 /**
@@ -268,11 +348,11 @@ export function cleanStore(raw: unknown): IAgentStore {
   const x = raw as Partial<IAgentStore> | null;
   const out = emptyStore();
   if (!x || typeof x !== 'object' || x.v !== 1) return out;
-  if ((x as { cv?: unknown }).cv !== 7) {
+  if ((x as { cv?: unknown }).cv !== 8) {
     // Counted an older way (by agent id, so repeats; without Copilot Studio apps; without
     // daily Copilot use for the incentive program; without app opens; with an app and an
-    // agent of the same name counted together; or before app records were read from
-    // anywhere in Graph's reply): start again from the same first day.
+    // agent of the same name counted together; or before app records were read in the
+    // layout Microsoft Graph sends them): start again from the same first day.
     out.recountFrom = isDate(x.since) ? x.since : null;
     return out;
   }
@@ -292,7 +372,13 @@ export function cleanStore(raw: unknown): IAgentStore {
   const ap = x.apps;
   if (ap && isDate(ap.start) && isDate(ap.end)) {
     const num = (v: unknown): number => Math.max(0, Math.min(1e7, Math.round(Number(v)) || 0));
-    out.apps = { start: ap.start, end: ap.end, records: num(ap.records), opens: num(ap.opens), problem: s(ap.problem, 300) || null };
+    const tally = (v: unknown): Record<string, number> => {
+      const t: Record<string, number> = {};
+      if (v && typeof v === 'object') Object.keys(v as Row).slice(0, 12).forEach(k => { if (/^[\w .()-]{1,80}$/.test(k)) t[k] = num((v as Row)[k]); });
+      return t;
+    };
+    out.apps = { start: ap.start, end: ap.end, records: num(ap.records), opens: num(ap.opens), problem: s(ap.problem, 300) || null,
+      why: tally(ap.why), ops: tally(ap.ops), shape: typeof ap.shape === 'string' ? ap.shape.slice(0, 4000) : '' };
   }
   const keyOk = (k: string): boolean => k.length > 0 && k.length <= 200;
   Object.keys(x.agents || {}).forEach(k => {

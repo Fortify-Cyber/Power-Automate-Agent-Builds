@@ -6,7 +6,7 @@ import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
-  addDays, APP_LAUNCH, baseName, buildAgents, cleanStore, emptyStore, firmDay, isMicrosoftTool, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord,
+  addDays, APP_LAUNCH, baseName, buildAgents, cleanStore, emptyStore, firmDay, isMicrosoftTool, mergeActivity, mergeHits, normName, parseActivity, parseAuditRecord, readAppLaunch, recordShape,
   type CreditDays, type IActivity, type IAgentHit, type IAgentStore, type IAgentsView, type ITimeSaving, type Row
 } from './agentsModel';
 
@@ -118,16 +118,19 @@ export class AgentsData {
       if (!ready) return s;   // still searching: the page shows the dates it is waiting on
       const { hits, acts } = await this._records(p.queryId);
       let appRecords = 0, appHits: IAgentHit[] = [];
+      let diag: { why: Record<string, number>; ops: Record<string, number>; shape: string } = { why: {}, ops: {}, shape: '' };
       if (ready.app) {
-        const apps = await this._records(ready.app);
+        const apps = await this._records(ready.app, true);
         appRecords = apps.count;
         appHits = apps.hits.filter(h => h.app);
+        diag = apps.diag;
         apps.hits.forEach(h => hits.push(h));
         apps.acts.forEach(a => acts.push(a));
+        if (appRecords && Object.keys(diag.why).length) console.warn('Cassin AI Hub tools: some app-open records could not be read', diag.why, diag.ops, `\n${diag.shape}`);
       }
       s = mergeActivity(mergeHits({ ...s, pending: null }, p.start, p.end, hits), acts);
       // What the app-open search found, for the page: opens counted, before repeats within a minute are merged.
-      s = { ...s, apps: { start: p.start, end: p.end, records: appRecords, opens: appHits.length, problem: ready.app ? null : (ready.problem || p.appProblem || 'Microsoft did not run the search') } };
+      s = { ...s, apps: { start: p.start, end: p.end, records: appRecords, opens: appHits.length, problem: ready.app ? null : (ready.problem || p.appProblem || 'Microsoft did not run the search'), ...diag } };
       changed = true;
       await this._writeStore(s, id);
       this._saveStandings(s, names);
@@ -220,7 +223,8 @@ export class AgentsData {
     }
   }
 
-  private async _records(id: string): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number }> {
+  private async _records(id: string, appSearch = false): Promise<{ hits: IAgentHit[]; acts: IActivity[]; count: number; diag: { why: Record<string, number>; ops: Record<string, number>; shape: string } }> {
+    const diag = { why: {} as Record<string, number>, ops: {} as Record<string, number>, shape: '' };
     const client = await this._client();
     const hits: IAgentHit[] = [];
     const acts: IActivity[] = [];
@@ -243,12 +247,23 @@ export class AgentsData {
       }
       count += (page.value || []).length;
       (page.value || []).forEach(r => {
+        if (appSearch) {
+          // Every record of this search should be an app open: note any that can't be read,
+          // and the layout (field names only) of the first, so the page can say why.
+          const res = readAppLaunch(r);
+          if (res.why) {
+            diag.why[res.why] = (diag.why[res.why] || 0) + 1;
+            if (!diag.shape) diag.shape = recordShape(r);
+          }
+          const op = String((r as { operation?: unknown }).operation || '(none)').replace(/[^\w .()-]/g, '').slice(0, 80);
+          if (op in diag.ops || Object.keys(diag.ops).length < 8) diag.ops[op] = (diag.ops[op] || 0) + 1;
+        }
         const h = parseAuditRecord(r); if (h) hits.push(h);
         const a = parseActivity(r); if (a) acts.push(a);
       });
       next = page['@odata.nextLink'];
     }
-    return { hits, acts, count };
+    return { hits, acts, count, diag };
   }
 
   private async _names(): Promise<Map<string, string>> {
