@@ -932,7 +932,7 @@ function Set-PageAccess([string] $Name, [string] $Access) {
 # would publish them.
 function Set-SmallHeader([string] $Name) {
     try {
-        if ([string] (Get-PnPPage -Identity "$Name.aspx").PageHeader.LayoutType -eq "NoImage") { return }
+        if ([string] (Get-PnPPage -Identity "$Name.aspx").PageHeader.LayoutType -eq "NoImage") { Write-Host "    header is already the small one"; return }
         $query = "<View Scope='RecursiveAll'><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$Name.aspx</Value></Eq></Where></Query></View>"
         $item = Get-PnPListItem -List "SitePages" -Query $query | Select-Object -First 1
         if (-not ([string] $item["_UIVersionString"]).EndsWith(".0")) {
@@ -940,7 +940,9 @@ function Set-SmallHeader([string] $Name) {
             return
         }
         Set-PnPPage -Identity $Name -HeaderLayoutType NoImage -Publish | Out-Null
-        Write-Host "    smaller header"
+        $now = [string] (Get-PnPPage -Identity "$Name.aspx").PageHeader.LayoutType
+        if ($now -eq "NoImage") { Write-Host "    smaller header set" -ForegroundColor Green }
+        else { Write-Host "    header not changed on $Name`: SharePoint kept the layout '$now'. Send this line to Fortify." -ForegroundColor Yellow }
     } catch {
         Write-Host "    header not changed on $Name`: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host "    If someone has the page open for editing, close it and run this again." -ForegroundColor Yellow
@@ -961,7 +963,9 @@ foreach ($pg in (Read-Content "pages.json")) {
         }
         if (-not (Remove-HubPage $pg.Name)) { continue }
     }
-    $header = if ($pg.Layout -eq "Home") { @{} } else { @{ HeaderLayoutType = "NoImage" } }
+    # Built with the banner, and switched to the small header in the last save (below): PnP can
+    # lose a plain header when it opens and saves the page again to add each part.
+    $header = if ($pg.Layout -eq "Home") { @{} } else { @{ HeaderLayoutType = "ColorBlock" } }
     Add-PnPPage -Name $pg.Name -Title $pg.Title -LayoutType $pg.Layout -CommentsEnabled:$false @header | Out-Null
     $s = 0
     foreach ($section in $pg.Sections) {
@@ -973,7 +977,8 @@ foreach ($pg in (Read-Content "pages.json")) {
             foreach ($part in $column) { $o++; Add-HubPart $pg.Name $s $c $o $part }
         }
     }
-    Set-PnPPage -Identity $pg.Name -Publish | Out-Null
+    $small = if ($pg.Layout -eq "Home") { @{} } else { @{ HeaderLayoutType = "NoImage" } }
+    Set-PnPPage -Identity $pg.Name -Publish @small | Out-Null
     # Lock a restricted page down only once it's built: changing its permissions counts as an
     # edit to the page file, and SharePoint then refuses further saves from this session ("has
     # been modified by"). The page holds no data itself: its web part reads lists that are
