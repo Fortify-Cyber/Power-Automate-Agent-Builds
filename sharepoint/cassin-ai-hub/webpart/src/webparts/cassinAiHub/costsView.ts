@@ -28,6 +28,7 @@ export class CostsView {
   private _error = false;
   private _naming = '';
   private _freeOpen = false;
+  private _open = new Set<string>();
   private _busy = false;
 
   public constructor(private readonly _src: ICostsSource) {}
@@ -46,6 +47,13 @@ export class CostsView {
     const t = e.target as HTMLElement;
     if (!t.closest('.bc')) return false;
     if (t.closest('[data-bc-free]')) { this._freeOpen = !this._freeOpen; this._redraw(); return true; }
+    const person = t.closest<HTMLElement>('[data-bc-person]');
+    if (person) {
+      const email = person.getAttribute('data-bc-person') || '';
+      if (this._open.has(email)) this._open.delete(email); else this._open.add(email);
+      this._redraw();
+      return true;
+    }
     const name = t.closest<HTMLElement>('[data-bc-name]');
     if (name) {
       this._naming = name.getAttribute('data-bc-name') || '';
@@ -115,13 +123,19 @@ export class CostsView {
     const line = (x: ICostRow, person: string): string =>
       `<tr><td>${person}</td><td>${this._tool(x)}</td><td>${KIND[x.kind]}</td><td class="n">${n(x.credits)}</td><td class="n">${dollars(x.credits)}</td></tr>`;
     const head = '<thead><tr><th>Person</th><th>Tool</th><th>For</th><th class="n">Credits</th><th class="n">Cost</th></tr></thead>';
-    const rows = v.people.map(p => p.rows.map((x, i) => line(x, i ? '' : `<b>${who(p.email)}</b>`)).join('')
-      + (p.rows.length > 1 ? `<tr class="bc-sum"><td></td><td colspan="2">Total for ${who(p.email)}</td><td class="n">${n(p.credits)}</td><td class="n">${dollars(p.credits)}</td></tr>` : '')).join('');
+    // One line per person; selecting it shows the tools.
+    const rows = v.people.map(p => {
+      const open = this._open.has(p.email);
+      return `<tr class="click" data-bc-person="${esc(p.email)}" aria-expanded="${open}"><td><span class="caret">${open ? '▾' : '▸'}</span> <b>${who(p.email)}</b></td><td class="n">${n(p.credits)}</td><td class="n"><b>${dollars(p.credits)}</b></td></tr>`
+        + (open ? p.rows.map(x => `<tr class="bc-tool"><td>${this._tool(x)} <span class="faint">${KIND[x.kind]}</span></td><td class="n">${n(x.credits)}</td><td class="n">${dollars(x.credits)}</td></tr>`).join('') : '');
+    }).join('');
     const count = (x: number, one: string, many: string): string => `${x} ${x === 1 ? one : many}`;
     return `<p class="hint">Copilot credits used to build apps and agents, in the ${r.days} days before the report was downloaded on ${longDate(r.through)}. The date picker above doesn't change this section.</p>
       ${r.mismatch ? '<div class="ah-warn">The two reports don\'t add up to the same total, so some figures may be off. Download both again, one right after the other.</div>' : ''}
-      <p class="bc-total"><b>${dollars(v.build)}</b> to build ${count(v.tools, 'tool', 'tools')}, by ${count(v.people.length, 'person', 'people')} (${n(v.build)} credits)</p>
-      ${v.people.length ? `<div class="scroll"><table>${head}<tbody>${rows}</tbody></table></div>` : '<p class="hint">Nobody was charged for building a tool in this period.</p>'}
+      <p class="bc-total"><b>${dollars(v.build)}</b> spent on building, by ${count(v.people.length, 'person', 'people')} (${n(v.build)} credits, ${count(v.tools, 'tool', 'tools')})</p>
+      ${v.people.length ? `<div class="scroll"><table class="bc-people"><thead><tr><th>Person</th><th class="n">Credits</th><th class="n">Cost</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="hint" style="margin-top:8px">Select a person to see their tools.${v.others ? ` ${count(v.others, 'other person', 'other people')} in the report had no build charges.` : ''}</p>` : '<p class="hint">Nobody was charged for building a tool in this period.</p>'}
+      <p class="bc-note"><b>Agent Builder work isn't included.</b> Agents built in Microsoft 365's Agent Builder don't have a separate build charge that we know of, so someone who isn't listed may still be building.</p>
       ${v.use.length ? `<h4>Charged for everyday use: ${dollars(v.useTotal)}</h4><div class="scroll"><table>${head}<tbody>${v.use.map(x => line(x, who(x.email))).join('')}</tbody></table></div>` : ''}
       ${v.free.length ? `<h4 class="bc-free" data-bc-free role="button" aria-expanded="${this._freeOpen}"><span class="caret">${this._freeOpen ? '▾' : '▸'}</span> Use that isn't charged (${count(v.free.length, 'tool', 'tools')} · ${n(v.freeTotal)} credits)</h4>
         ${this._freeOpen ? `<p class="hint">Power Platform counted these credits but marked them non-billed, so they aren't in the costs above.</p><div class="scroll"><table><thead><tr><th>Tool</th><th class="n">People</th><th class="n">Credits</th></tr></thead><tbody>${v.free.map(f => `<tr><td>${this._tool(f)}</td><td class="n">${f.people}</td><td class="n">${n(f.credits)}</td></tr>`).join('')}</tbody></table></div>` : ''}` : ''}

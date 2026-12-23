@@ -182,7 +182,7 @@ To update:
 The Friday tips and news posts already sent keep their wording.
 
 ### 8g. What building tools costs (1.14)
-The Tool usage page has a section with the Copilot credits each person used to build apps and agents, by tool, with an estimated cost (credits × $0.01). It needs no extra permission:
+The Tool usage page has a section with the Copilot credits each person used to build apps and agents, one line per person (select it for the tools), with an estimated cost (credits × $0.01). Building in Microsoft 365's Agent Builder isn't included, and the page says so. It needs no extra permission:
 
 1. Power Platform admin center → Licensing → Copilot Studio → Summary → **Download report**: download the **user** report and the **agent** report.
 2. On Tool usage, choose both files together under *What building tools costs*. Each new report replaces the last (they cover 30 days).

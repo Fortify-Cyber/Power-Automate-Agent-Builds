@@ -25,6 +25,8 @@ export interface ICostRow { email: string; toolId: string; tool: string; unnamed
 export interface ICostPerson { email: string; credits: number; rows: ICostRow[] }
 export interface ICostView {
   build: number; people: ICostPerson[]; tools: number;
+  /** People in the report who weren't charged for building anything. */
+  others: number;
   /** Charged everyday use, and use that isn't charged (per tool). */
   use: ICostRow[]; useTotal: number;
   free: Array<{ toolId: string; tool: string; unnamed: boolean; credits: number; people: number }>; freeTotal: number;
@@ -147,5 +149,6 @@ export function buildCosts(r: ICostReport): ICostView {
   const free = r.tools.filter(t => t.free > 0).map(t => ({
     toolId: t.id, ...label(t.id), credits: t.free, people: new Set(r.uses.filter(u => u.toolId === t.id && u.used > u.billed).map(u => u.email)).size
   })).sort(most);
-  return { build: sum(list.map(p => p.credits)), people: list, tools: built.size, use: use.sort(most), useTotal: sum(use.map(u => u.credits)), free, freeTotal: sum(free.map(f => f.credits)) };
+  return { build: sum(list.map(p => p.credits)), people: list, tools: built.size,
+    others: new Set(r.uses.map(u => u.email).filter(e => e && !people.has(e))).size, use: use.sort(most), useTotal: sum(use.map(u => u.credits)), free, freeTotal: sum(free.map(f => f.credits)) };
 }
