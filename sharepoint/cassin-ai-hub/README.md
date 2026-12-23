@@ -82,6 +82,7 @@ Open the site and check:
 If a section says it couldn't load, or you see a plain list table instead of cards, check step 3 and re-run with `-RebuildPages`. To change what a Cassin web part shows, edit the page, select it, and pick a **Section** in its settings.
 
 ### 6. Optional polish (10 min, in the browser)
+- **Page headers.** Pages other than Home use a plain title instead of a banner image. Running the deploy script switches older pages over in place, without a rebuild; a page with unpublished edits is skipped and named.
 - **Brand fonts for the rest of the page.** The Cassin web part already uses Cassin's fonts. For page text and the header, add Roboto Serif and IBM Plex Sans (both free) in **SharePoint admin center → Brand center → Fonts** and apply them under **Settings → Change the look**.
 - **Home page tiles.** For icon tiles instead of text links, replace the two link rows on Home with a **Quick links** web part (Tiles or Filmstrip layout).
 - **News images.** Add a banner image to each news post. Posts without one get a generic thumbnail.

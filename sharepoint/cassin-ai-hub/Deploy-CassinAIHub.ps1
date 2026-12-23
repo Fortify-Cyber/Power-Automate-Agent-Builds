@@ -926,6 +926,27 @@ function Set-PageAccess([string] $Name, [string] $Access) {
     Write-Host "    restricted to '$($owners.Title)', '$($groups -join "', '")'"
 }
 
+# The page title as a plain, short heading instead of the tall banner image with a color box
+# (the hub pages used the banner until December 2026). An existing page is changed in place, so
+# its content stays as it is. A page with unpublished edits is left alone, since saving it here
+# would publish them.
+function Set-SmallHeader([string] $Name) {
+    try {
+        if ([string] (Get-PnPPage -Identity "$Name.aspx").PageHeader.LayoutType -eq "NoImage") { return }
+        $query = "<View Scope='RecursiveAll'><Query><Where><Eq><FieldRef Name='FileLeafRef'/><Value Type='File'>$Name.aspx</Value></Eq></Where></Query></View>"
+        $item = Get-PnPListItem -List "SitePages" -Query $query | Select-Object -First 1
+        if (-not ([string] $item["_UIVersionString"]).EndsWith(".0")) {
+            Write-Host "    header not changed: $Name has unpublished edits. Publish or discard them, then run this again." -ForegroundColor Yellow
+            return
+        }
+        Set-PnPPage -Identity $Name -HeaderLayoutType NoImage -Publish | Out-Null
+        Write-Host "    smaller header"
+    } catch {
+        Write-Host "    header not changed on $Name`: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "    If someone has the page open for editing, close it and run this again." -ForegroundColor Yellow
+    }
+}
+
 # SharePoint won't delete the site's home page, so point home at the default page while
 # the hub pages are rebuilt. The hub home page is set again below.
 if ($RebuildPages -or $RebuildPage -contains "Hub-Home") { try { Set-PnPHomePage -RootFolderRelativeUrl "SitePages/Home.aspx" } catch { } }
@@ -934,12 +955,13 @@ foreach ($pg in (Read-Content "pages.json")) {
     if (Test-PageExists $pg.Name) {
         if (-not ($RebuildPages -or $RebuildPage -contains $pg.Name)) {
             Write-Host "  $($pg.Title): exists, skipped (use -RebuildPage $($pg.Name) to recreate)"
+            if ($pg.Layout -ne "Home") { Set-SmallHeader $pg.Name }
             if ($pg.Access) { Set-PageAccess $pg.Name $pg.Access }
             continue
         }
         if (-not (Remove-HubPage $pg.Name)) { continue }
     }
-    $header = if ($pg.Layout -eq "Home") { @{} } else { @{ HeaderLayoutType = "ColorBlock" } }
+    $header = if ($pg.Layout -eq "Home") { @{} } else { @{ HeaderLayoutType = "NoImage" } }
     Add-PnPPage -Name $pg.Name -Title $pg.Title -LayoutType $pg.Layout -CommentsEnabled:$false @header | Out-Null
     $s = 0
     foreach ($section in $pg.Sections) {
