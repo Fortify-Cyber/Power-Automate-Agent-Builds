@@ -237,6 +237,12 @@ export const CSS = `
 .cah .rg-dates input { font:inherit; padding:4px 6px; border:1px solid var(--soft-line); }
 .cah .ag-range, .cah .ah-range { display:flex; flex-direction:column; gap:6px; margin:0 0 16px; }
 .cah .ag .caret { display:inline-block; width:12px; color:var(--muted); } .cah .ag h3[data-ag-ms] { cursor:pointer; } .cah .ag h3[data-ag-ms]:hover { color:var(--accent, #2A73B0); }
+.cah .bc .bc-total { font-size:16px; margin:0 0 10px; } .cah .bc .bc-total b { font:400 26px/1.2 var(--serif); }
+.cah .bc tr.bc-sum td { background:#F7F9FB; font-weight:600; } .cah .bc h4.bc-free { cursor:pointer; }
+.cah .bc .bc-link { background:none; border:0; padding:0; margin-left:6px; font:inherit; font-size:13px; color:var(--primary); text-decoration:underline; cursor:pointer; }
+.cah .bc input[type=text] { font:inherit; padding:4px 6px; border:1px solid var(--soft-line); max-width:220px; }
+.cah .bc .bc-up summary { cursor:pointer; color:var(--primary); font-size:14px; } .cah .bc .bc-up ol { margin:8px 0; padding-left:20px; font-size:14px; }
+.cah .bc .ah-info, .cah .bc .ah-warn { margin:12px 0; }
 .cah .ag tr.ag-detail td { background:#F7F9FB; padding:10px 14px 14px 30px; }
 .cah .ag .ag-people ul { list-style:none; margin:8px 0 0; padding:0; columns:2; column-gap:32px; }
 .cah .ag .ag-people li { display:flex; justify-content:space-between; gap:12px; padding:3px 0; break-inside:avoid; font-size:13.5px; }

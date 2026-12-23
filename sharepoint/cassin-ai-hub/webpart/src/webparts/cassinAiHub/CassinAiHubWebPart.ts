@@ -12,6 +12,7 @@ import { AdoptionData, AdoptionError, HISTORY_LIST } from './adoptionData';
 import { AdoptionView } from './adoptionView';
 import { AgentsData, SAVINGS_LIST, type IAgentsLoad } from './agentsData';
 import { AgentsView } from './agentsView';
+import { CostsView } from './costsView';
 import { firmDay } from './agentsModel';
 import { incentives as renderIncentives } from './incentivesView';
 import type { IAdoption } from './adoptionModel';
@@ -250,8 +251,8 @@ export default class CassinAiHubWebPart extends BaseClientSideWebPart<ICassinAiH
       case 'agentUsage': {
         const web = this.context.pageContext.web;
         return new AgentsData(this.context.msGraphClientFactory, this.context.spHttpClient, web.absoluteUrl, web.serverRelativeUrl)
-          .load().then(({ build, problem, refresh, savingsUrl, savingsMissing }) => {
-            this._agents = new AgentsView(build, problem, { savingsUrl, savingsMissing }, !!refresh);
+          .load().then(({ build, problem, refresh, savingsUrl, savingsMissing, costs }) => {
+            this._agents = new AgentsView(build, problem, { savingsUrl, savingsMissing }, !!refresh, new CostsView(costs));
             this._agentsRefresh = refresh;
             return this._agents.html();
           });

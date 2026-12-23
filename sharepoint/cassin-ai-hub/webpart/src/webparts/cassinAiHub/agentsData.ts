@@ -4,6 +4,9 @@ import { SPHttpClient as Http } from '@microsoft/sp-http';
 import { AdoptionData, AdoptionError, HISTORY_LIST, withTimeout } from './adoptionData';
 import { SERVICE_AGENTS } from './creditsModel';
 import { LISTS } from './data';
+import { cleanCosts, type ICostReport } from './costsModel';
+import type { ICostsSource } from './costsView';
+import { readListFile, saveListFile } from './listFiles';
 import { buildStandings, type IHubAgent } from './incentivesModel';
 import {
   addDays, APP_LAUNCH, appIdOf, baseName, buildAgents, CONTROL_APP_ID, cleanStore, emptyStore, firmDay, isMicrosoftTool, knownApps, mergeActivity, mergeHits, nameApp, normName, parseActivity, parseAuditRecord, readAppLaunch, recordShape,
@@ -21,6 +24,8 @@ const pad2 = (v: string | number): string => `0${v}`.slice(-2);
 //    Only counts are kept (agent, person, day): nothing anyone asked an agent is read or saved.
 //  - The admin-only Copilot Adoption History list: an "agents" item whose agents.json
 //    attachment holds the counts, so everyone who can open the page sees them.
+//  - The same list's "costs" item: what building tools costs, from the Power Platform exports an
+//    admin adds on the page (costsModel.ts).
 //  - The admin-only Tool Time Savings list (Lists/AgentTimeSavings): who built each tool and the minutes one run
 //    saves (estimates admins can edit). Agents seen for the first time are added to it.
 //  - Names from Entra ID (User.Read.All), to show people's names rather than addresses.
@@ -50,6 +55,7 @@ export interface IAgentsLoad {
   refresh?: Promise<{ build: AgentsBuild | null; problem: AdoptionError | null }>;
   savingsUrl: string;
   savingsMissing: boolean;
+  costs: ICostsSource;
 }
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => window.setTimeout(resolve, ms));
@@ -66,16 +72,21 @@ export class AgentsData {
     // Copilot credits as the adoption page last saved them: Cowork's credits and cost.
     const creditsP = withTimeout(new AdoptionData(this._factory, this._http, this._webUrl, this._webRelUrl).storedCredits(), 30e3, 'SharePoint')
       .then(c => (c ? c.days as CreditDays : null)).catch(() => null);
-    const [stored, savingsRes, names, credits] = await Promise.all([
+    const [stored, savingsRes, names, credits, costs] = await Promise.all([
       withTimeout(this._readStore(), 30e3, 'SharePoint').catch(() => null),
       withTimeout(this._savings(), 30e3, 'SharePoint').then(v => ({ v, missing: false })).catch(() => ({ v: [] as ITimeSaving[], missing: true })),
       withTimeout(this._names(), 45e3, 'Microsoft Graph').catch(() => new Map<string, string>()),
-      creditsP
+      creditsP,
+      withTimeout(readListFile(this._http, this._webUrl, this._webRelUrl, HISTORY_LIST, 'costs', 'costs.json'), 30e3, 'SharePoint')
+        .then(t => (t ? cleanCosts(JSON.parse(t)) : null)).catch(() => null)
     ]);
     const store = stored?.store || emptyStore();
     const savings = savingsRes.v;
     const build: AgentsBuild = r => buildAgents(store, savings, names, credits, SERVICE_AGENTS, r);
-    const base = { savingsUrl: `${this._webUrl}/${SAVINGS_LIST}`, savingsMissing: savingsRes.missing };
+    const base = { savingsUrl: `${this._webUrl}/${SAVINGS_LIST}`, savingsMissing: savingsRes.missing, costs: {
+      report: costs, canWrite: !!stored?.canWrite, nameOf: (email: string) => names.get(email.toLowerCase()) || '',
+      save: (r: ICostReport) => saveListFile(this._http, this._webUrl, this._webRelUrl, HISTORY_LIST, 'costs', 'costs.json', JSON.stringify(r))
+    } };
     // Only people who can write the history list (owners, AI Hub Admins) can save new counts.
     if (!stored?.canWrite) return { build, problem: null, ...base };
     // The incentive standings on the home page follow the counts (and any change to the AI

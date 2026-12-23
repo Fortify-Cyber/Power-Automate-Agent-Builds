@@ -4,6 +4,7 @@ import type { AgentsBuild } from './agentsData';
 import { rangeBar, rangeEvent, redrawKeeping, resolveRange, type RangeKey } from './rangePicker';
 import { esc } from './render';
 import { CREDIT_PRICE, dollars } from './creditsModel';
+import type { CostsView } from './costsView';
 
 // The admin "Tool usage" page: which tools are used, how often, who built them, and the
 // time they save. Every value from Microsoft or a list goes through esc().
@@ -27,7 +28,8 @@ export class AgentsView {
   private _msOpen = false;
 
   public constructor(private _build: AgentsBuild, private _problem: AdoptionError | null,
-                     private readonly _links: { savingsUrl: string; savingsMissing: boolean }, searching: boolean) {
+                     private readonly _links: { savingsUrl: string; savingsMissing: boolean }, searching: boolean,
+                     private readonly _costs?: CostsView) {
     this._searching = searching;
     this._v = this._rebuild();
   }
@@ -52,12 +54,14 @@ export class AgentsView {
       <div class="ah-head"><div class="ah-lock">🔒 Visible to AI Hub Admins only</div></div>
       ${this._status()}
       ${this._v.rows.length || this._v.msRows.length ? this._picker() + this._tiles() + this._table() + this._msTable() : this._empty()}
+      ${this._costs ? this._costs.html() : ''}
       ${this._note()}
     </div>`;
   }
 
   public mount(root: HTMLElement): void {
     this._root = root;
+    this._costs?.mount(root);
   }
 
   /** After this visit's audit search: the new counts (or null: keep what's shown) and any problem. */
@@ -69,6 +73,7 @@ export class AgentsView {
   }
 
   public onClick(e: Event): boolean {
+    if (this._costs?.onClick(e)) return true;
     const t = e.target as HTMLElement;
     const rg = rangeEvent(e, 'ag');
     if (rg) { this._setRange(rg); return true; }
@@ -90,6 +95,7 @@ export class AgentsView {
 
   /** Custom dates typed into the picker. */
   public onInput(e: Event): boolean {
+    if (this._costs?.onInput(e)) return true;
     const rg = rangeEvent(e, 'ag');
     if (!rg) return false;
     this._setRange(rg);

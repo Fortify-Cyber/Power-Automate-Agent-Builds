@@ -181,6 +181,16 @@ To update:
 
 The Friday tips and news posts already sent keep their wording.
 
+### 8g. What building tools costs (1.14)
+The Tool usage page has a section with the Copilot credits each person used to build apps and agents, by tool, with an estimated cost (credits × $0.01). It needs no extra permission:
+
+1. Power Platform admin center → Licensing → Copilot Studio → Summary → **Download report**: download the **user** report and the **agent** report.
+2. On Tool usage, choose both files together under *What building tools costs*. Each new report replaces the last (they cover 30 days).
+
+The files are read in the browser. Only totals per person and tool are saved, to the admin-only Copilot Adoption History list. Microsoft doesn't name apps being built, so an admin can name them on the page. Building in Cowork or Copilot Code is billed separately and isn't included.
+
+`updates/Test-LiveToolCosts.ps1` checks (read only) whether Power Platform's API returns the same figures per person, which the section would need to update itself.
+
 ### 9. AI Program status for the working group (5 min, once)
 The roadmap that lived in Notion ("Cassin & Cassin × Fortify — AI Program Status") is now on the hub, for the AI Working Group only. The firm keeps seeing only what's ready on AI Tools.
 
